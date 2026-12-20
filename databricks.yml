@@ -1,0 +1,52 @@
+# Declarative Automation Bundle configuration, more info here: https://docs.databricks.com/en/dev-tools/bundles/settings.html
+bundle:
+  name: "gen27_people_counter_bundle"
+
+include:
+  - resources/*.yml
+  - resources/*/*.yml
+
+# apps/ and agents/ hold separate bundles (e.g. apps/people_stream, agents/kpi_genie), deployed on their own.
+sync:
+  exclude:
+    - apps/**
+    - agents/**
+
+# Variables used by the resources in resources/*.yml
+variables:
+  catalog:
+    description: Unity Catalog catalog for the pipeline tables
+    default: workspace
+  schema:
+    description: "Streaming schema: simulated sources and the pipeline's streaming tables"
+    default: gen27_aa_streaming
+  warehouse_schema:
+    description: "Data warehouse schema: dimensions (dim_store, dim_client, dim_product), see doc/warehouse.md"
+    default: gen27_aa_warehouse
+  metric_schema:
+    description: "Metric schema: Unity Catalog metric views (KPIs), see doc/kpi_metrics.md"
+    default: gen27_aa_metric
+  warehouse_id:
+    description: SQL warehouse that runs the metric view definitions (job gen27-metric-views).
+    lookup:
+      warehouse: Serverless Starter Warehouse
+
+targets:
+  # The 'dev' target, for development purposes. This target is the default.
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: https://dbc-06fb0002-68c5.cloud.databricks.com
+
+  # The 'prod' target, used for production deployment.
+  prod:
+    mode: production
+    workspace:
+      host: https://dbc-06fb0002-68c5.cloud.databricks.com
+      # We always use /Users/michele.piunti@gmail.com for all resources to make sure we only have a single copy.
+      root_path: /Users/michele.piunti@gmail.com/.bundle/${bundle.name}/${bundle.target}
+    run_as:
+      # This runs as michele.piunti@gmail.com in production. We could also use a service principal here,
+      # see https://docs.databricks.com/dev-tools/bundles/permissions.html.
+      user_name: michele.piunti@gmail.com

@@ -1,0 +1,74 @@
+# Store and simulation parameters of the people-stream app. See doc/people_stream.md, "Configuration".
+# Read once when the app starts: after a change, redeploy the app bundle (or restart the app).
+# Format: nested "key: value" lines, two-space indents, whole numbers (store_ids and
+# high_share_countries: a comma-separated list of ids), # comments.
+
+stores:
+  opening_hour: 10          # stores open at 10:00 local time
+  closing_hour: 20          # stores close at 20:00 local time
+  max_stay_minutes: 90      # a person stays inside at most 1.5 hours
+
+avg_stay_minutes:           # average stay inside a store (exit time - entry time); slider on the Simulator tab
+  default: 45               # stays drawn evenly in 0..90 min, as before
+  min: 5                    # slider range; max must stay below max_stay_minutes
+  max: 85
+  step: 5
+
+clients:
+  local_share: 70           # percent of buyers registered in the store's country; the rest are visitors
+
+flagships:                  # flagship stores: more traffic and the inverse client mix
+  store_ids: IT-MI-001, US-NY-001   # Milan Galleria Vittorio Emanuele, New York Fifth Avenue
+  traffic_pct: 145          # entering people = 145% of the region's N_AVG_PEOPLE (+45%)
+  local_share: 30           # percent of buyers from the store's country (70% visitors)
+
+cockpit:                    # start values of the cockpit switches under START/STOP; 1 = on, 0 = off
+  sales: 1                  # sales transactions: each person leaving buys with PURCHASE_PROB
+  ecommerce: 1              # e-commerce sales on top of the stores' sales (only while sales are on)
+
+ecommerce:                  # the ECOM stores (one per country): online sales only, no people counting
+  share_pct: 10             # ECOM sales as a percent of a country's total sales value (stores + ECOM)
+  high_share_pct: 15        # the same, in the countries listed below
+  high_share_countries: US, CN
+  price_pct: 90             # online price as a percent of list price: the average ECOM transaction is 10% lower
+
+n_avg_people:               # average visitors per store per simulated day, by macro region
+  default:                  # slider start values and "Reset to defaults"
+    EUROPE: 3000            # N_AVG_PEOPLE_EUROPE
+    AMERICAS: 3000          # N_AVG_PEOPLE_AMERICA
+    ASIA: 3000              # N_AVG_PEOPLE_ASIA
+  min: 2000                 # slider range
+  max: 6000
+  step: 100
+
+purchase_prob:              # percent chance that a person leaving a store buys one item of the category
+  default:                  # horizontal slider start values and "Reset to defaults"; see doc/sales.md
+    EUROPE:
+      SHOES: 5
+      BAGS: 2
+      READY_TO_WEAR: 6
+      ACCESSORIES: 3
+      TRAVEL: 2
+      SUNGLASSES: 2
+    AMERICAS:
+      SHOES: 5
+      BAGS: 2
+      READY_TO_WEAR: 6
+      ACCESSORIES: 3
+      TRAVEL: 2
+      SUNGLASSES: 2
+    ASIA:
+      SHOES: 5
+      BAGS: 2
+      READY_TO_WEAR: 6
+      ACCESSORIES: 3
+      TRAVEL: 2
+      SUNGLASSES: 2
+  min: 0                    # slider range, percent
+  max: 100
+  step: 1
+
+simulation:
+  real_seconds_per_sim_day: 240   # 24 simulated hours take 240 real seconds (1 hour = 10 s)
+  max_run_sim_hours: 48           # a run ends by itself after 48 simulated hours
+  tick_seconds: 5                 # real seconds between batches (5 s = 30 simulated minutes)

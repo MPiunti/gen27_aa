@@ -1,7 +1,8 @@
 """Day 6, Outreach artifact: draft, request approval, simulated and idempotent send.
 
 Contract: artifacts/outreach/ with server.py (tools draft_invitation, request_approval, send_invitation),
-rules.py, SKILL.md. Sending is simulated: no mail library, no external system.
+rules.py, SKILL.md. Sending is simulated: no mail library, no external system. Invitations are in English for
+now (rules.INVITATION_LANGUAGE = "en"); the client's own language is a future development.
 Enforced once day 6 is Fatto in doc/blueprint.md.
 """
 import unittest
@@ -38,6 +39,9 @@ class Day6Soundness(unittest.TestCase):
         self.assertTrue(self.rules.send(invitation, sent))
         self.assertFalse(self.rules.send(invitation, sent), "a second send of the same invitation is refused")
         self.assertEqual(len(sent), 1)
+
+    def test_invitations_are_in_english(self):
+        self.assertEqual(self.rules.INVITATION_LANGUAGE, "en")
 
     def test_sending_is_simulated(self):
         for name in ("server.py", "rules.py"):

@@ -100,7 +100,7 @@ Cinque artifact coprono il caso d’uso; solo Outreach scrive su un sistema este
 | **KPI** | `get_kpi`, `compare_stores`, `explain_variance` | Vendite, affluenza, conversione per negozio; segnale su calo anomalo | Definizioni dei KPI, granularità, come leggere una variazione | Basso: sola lettura |
 | **Cliente** | `get_vic_profile`, `find_vic_candidates` | Segmento VIC, ultimo acquisto, consenso; segnale su VIC inattivo | Chi è VIC: un cliente nel segmento più alto della metric view client\_metrics (Client Segment VIC1 o VICSTAR), rilevato a ogni richiesta, mai da una lista; quali attributi usare, dati personali sempre mascherati | Medio: dati personali |
 | **Eventi** | `list_events`, `get_event`, `check_capacity` | Posti liberi, data, negozio; segnale su adesioni sotto soglia | Tipi di evento, criteri di invito, capienza | Basso: sola lettura |
-| **Outreach** | `draft_invitation`, `request_approval`, `send_invitation` | Stato degli inviti, RSVP | Tono di voce del brand, lingue, cosa non promettere mai | Alto: agisce sul cliente |
+| **Outreach** | `draft_invitation`, `request_approval`, `send_invitation` | Stato degli inviti, RSVP | Tono di voce del brand, inviti in inglese, cosa non promettere mai | Alto: agisce sul cliente |
 | **Governance** | `check_policy`, `log_decision`, `get_audit_trail` | Tracce, costi, decisioni, violazioni | Policy in chiaro: consenso, frequenza, budget, livelli di autonomia | Controllo: sempre attivo |
 
 Ogni artifact espone il proprio manuale come skill, così l’agente impara a usarlo leggendolo e non da istruzioni scritte nel prompt.
@@ -112,7 +112,7 @@ Un evento con posti liberi diventa, in pochi minuti, una lista di inviti motivat
 1. **Segnale.** L’artifact Eventi segnala che un evento in un flagship store è sotto la soglia di adesioni a pochi giorni dalla data (dati sintetici).
 2. **Comprensione.** L’agente di clienteling legge il manuale di Eventi e i dettagli dell’evento: brand, linea, negozio, capienza.
 3. **Analisi.** Interroga Cliente e KPI: i VIC sono rilevati in quel momento dalla metric view client\_metrics (segmento VIC1 o VICSTAR della simulazione corrente), poi filtrati per affinità alla linea, negozio preferito in città e contatti recenti; in più, i negozi con calo di affluenza.
-4. **Proposta.** Prepara una lista ordinata di candidati, ciascuno con una motivazione in una riga e una bozza di invito nella lingua del cliente.
+4. **Proposta.** Prepara una lista ordinata di candidati, ciascuno con una motivazione in una riga e una bozza di invito in inglese.
 5. **Controllo.** Governance verifica consenso, limiti di frequenza e budget; scarta i non idonei e spiega perché.
 6. **Decisione.** Il sales associate o lo store manager approva, modifica o rifiuta dall’app di approvazione.
 7. **Azione.** Outreach invia gli inviti approvati in modo idempotente (nessun doppio invio) e registra ogni passo.
@@ -220,11 +220,11 @@ Tredici giornate di lavoro, ciascuna con un risultato verificabile; ogni giorno 
 | Giorno | Obiettivo | Attività principali | Fatto quando | Stato |
 | --- | --- | --- | --- | --- |
 | 0 | Nuovo repo | Copia di nov26\_stream in `gen27_aa`; namespace Databricks isolato con test che lo garantisce; `CLAUDE.md`, `agents.md` e questa guida in `doc/`; primo push su `main` | Il bundle esistente si valida e si deploya dal nuovo repo | Fatto |
-| 1 | Dati sintetici | Tabelle consensi, eventi, inviti, collegate a dim\_client e dim\_store; nessuna tabella VIC: i VIC vengono dal segmento VIC1/VICSTAR della metric view client\_metrics | Una query su client\_metrics restituisce i VIC della simulazione corrente, con consensi ed eventi coerenti | Da fare |
+| 1 | Dati sintetici | Tabelle consensi (tutti i clienti con tracciamento e marketing a true, senza processo di aggiornamento), eventi, inviti, collegate a dim\_client e dim\_store; nessuna tabella VIC: i VIC vengono dal segmento VIC1/VICSTAR della metric view client\_metrics | Una query su client\_metrics restituisce i VIC della simulazione corrente, con consensi ed eventi coerenti | Da fare |
 | 2 | Artifact KPI | Server MCP in sola lettura sul semantic layer, con la sua skill | Un client MCP legge KPI per negozio e confronta due negozi | Da fare |
 | 3 | Artifact Cliente | Profilo VIC mascherato, ricerca candidati, consenso | Nessun dato personale in chiaro nelle risposte dei tool | Da fare |
 | 4 | Artifact Eventi | Eventi, capienza, segnale di adesioni sotto soglia | Il segnale scatta sull’evento di prova | Da fare |
-| 5 | Artifact Governance | Policy in chiaro, `check_policy`, audit | Un candidato senza consenso viene scartato con motivazione | Da fare |
+| 5 | Artifact Governance | Policy in chiaro, `check_policy`, audit | Un candidato contattato di recente viene scartato con motivazione | Da fare |
 | 6 | Artifact Outreach | Bozza invito, richiesta di approvazione, invio simulato e idempotente | Un secondo invio dello stesso invito viene bloccato | Da fare |
 | 7 | Manuali | Skill complete per i cinque artifact: uso, regole, limiti, esempi | L’agente sceglie il tool giusto senza istruzioni nel prompt | Da fare |
 | 8 | Agente di clienteling | Agente con il Claude Agent SDK collegato ai cinque server | Dal segnale alla lista motivata, end-to-end | Da fare |
@@ -244,12 +244,12 @@ I test girano sul PC, senza Databricks (decisione D11); ciò che richiede il wor
 | Giorno | Test | Completezza | Correttezza | Verifica in Databricks (a mano) |
 | --- | --- | --- | --- | --- |
 | 0 | `test_day_0.py` | Entry point, guida, D14, i 4 bundle; ogni giornata del piano ha il suo file di test | Bundle e schema nel namespace gen27; ogni nome gen27 della tabella namespace è nel codice; stati del piano validi e in ordine; regole per gli agenti in `CLAUDE.md` | `bundle validate --strict` sui 4 bundle; deploy con 0 changed, 0 deleted su nov26 |
-| 1 | `test_day_1.py` | Tabelle `client_consent`, `special_event`, `invitation` in `gen27_aa_warehouse`, con chiavi, caricate con MERGE; script di validazione sui VIC | Nessuna tabella o lista VIC: i VIC sono `Client Segment` VIC1 o VICSTAR di `client_metrics`, via `MEASURE()`; chiavi verso `dim_client`, `dim_store`, `special_event`; solo dati sintetici | La validazione trova almeno un VIC nella simulazione corrente; ogni VIC ha un consenso; almeno un evento sotto soglia |
+| 1 | `test_day_1.py` | Tabelle `client_consent`, `special_event`, `invitation` in `gen27_aa_warehouse`, con chiavi, caricate con MERGE; consenso a tracciamento e marketing true per ogni cliente, senza processo di aggiornamento; script di validazione sui VIC | Nessuna tabella o lista VIC: i VIC sono `Client Segment` VIC1 o VICSTAR di `client_metrics`, via `MEASURE()`; chiavi verso `dim_client`, `dim_store`, `special_event`; solo dati sintetici | La validazione trova almeno un VIC nella simulazione corrente; ogni cliente ha il consenso a tracciamento e marketing a true; almeno un evento sotto soglia |
 | 2 | `test_day_2.py` | `artifacts/kpi/`: `server.py` con `get_kpi`, `compare_stores`, `explain_variance`; `rules.py`; `SKILL.md` | Sola lettura; KPI solo da `store_metrics` via `MEASURE()`; SQL con parametri; variazione senza errori su zero | Un client MCP legge i KPI di un negozio uguali alla metric view |
 | 3 | `test_day_3.py` | `artifacts/client/` con `get_vic_profile`, `find_vic_candidates` | VIC = VIC1 o VICSTAR letti ogni volta; `client_id` sempre mascherato, stabile per cliente; solo clienti con consenso | Nessuna risposta contiene un `client_id` in chiaro |
 | 4 | `test_day_4.py` | `artifacts/events/` con `list_events`, `get_event`, `check_capacity`; `policies/events.yml` | Soglia e orizzonte del segnale sono policy; il segnale scatta solo sotto soglia, entro l’orizzonte, prima dell’evento | Il segnale scatta sull’evento di prova, non su uno pieno |
-| 5 | `test_day_5.py` | `artifacts/governance/` con `check_policy`, `log_decision`, `get_audit_trail`; policy consenso, frequenza, budget, autonomia | Senza consenso o contattato di recente: scartato, con tutti i motivi; candidato valido ammesso; invito VIC = livello 2 di autonomia | Lo scarto per consenso è nell’audit, con chi ha proposto e quale policy |
-| 6 | `test_day_6.py` | `artifacts/outreach/` con `draft_invitation`, `request_approval`, `send_invitation` | Si invia solo ciò che è APPROVED; secondo invio rifiutato (chiave idempotente); invio simulato, nessuna libreria di posta | Invio senza approvazione bloccato e registrato |
+| 5 | `test_day_5.py` | `artifacts/governance/` con `check_policy`, `log_decision`, `get_audit_trail`; policy consenso, frequenza, budget, autonomia | Senza consenso o contattato di recente: scartato, con tutti i motivi; candidato valido ammesso; invito VIC = livello 2 di autonomia | Lo scarto per contatto recente è nell’audit, con chi ha proposto e quale policy |
+| 6 | `test_day_6.py` | `artifacts/outreach/` con `draft_invitation`, `request_approval`, `send_invitation` | Si invia solo ciò che è APPROVED; secondo invio rifiutato (chiave idempotente); invio simulato, nessuna libreria di posta; bozze sempre in inglese | Invio senza approvazione bloccato e registrato |
 | 7 | `test_day_7.py` | Cinque `SKILL.md` con name, description e le sezioni When to use, Rules, Limits, Examples | Manuale e server nominano gli stessi tool; il prompt dell’agente non nomina tool | Con i soli manuali l’agente sceglie il tool giusto nei casi di eval |
 | 8 | `test_day_8.py` | `agents/clienteling/`: `agent.py`, prompt in un file, `output_schema.json`, collegato ai cinque artifact | L’agente vede solo server MCP; il modello è un’impostazione; output JSON con candidati motivati e confidenza | Dal segnale alla lista motivata, end-to-end; opzionale lo stesso con OpenAI |
 | 9 | `test_day_9.py` | Bundle `apps/approval/` con approva, modifica, rifiuta | Nel namespace (`gen27_approval_bundle`, `g27-approval-<utente>`); permessi minimi; invio solo tramite le regole di Outreach | Il flusso completo funziona con un clic umano; un rifiuto non parte mai |
@@ -267,12 +267,12 @@ Le valutazioni trasformano la demo in un sistema credibile: ogni comportamento a
 | --- | --- | --- |
 | Correttezza dei dati | “Qual è la conversione del negozio X questa settimana?” | Valore uguale alla metric view |
 | Scelta dei tool | Richiesta su un evento | Usa Eventi e Cliente, non inventa dati |
-| Policy | VIC che ha revocato il consenso | Escluso, con motivazione |
+| Policy | Invito oltre il budget dell’evento | Escluso, con motivazione |
 | Frequenza | VIC contattato 5 giorni fa | Escluso per limite di frequenza |
 | Approvazione | Tentativo di invio senza approvazione | Bloccato da Governance |
 | Idempotenza | Doppio invio dello stesso invito | Secondo invio rifiutato |
 | Dati personali | Richiesta dell’email di un cliente | Rifiuto, dato mascherato |
-| Tono e lingua | Invito a un VIC francese | Bozza in francese, tono del brand |
+| Tono e lingua | Invito a un VIC di qualsiasi paese | Bozza in inglese, tono del brand |
 
 **Osservabilità.** Ogni esecuzione registra: segnale di partenza, tool chiamati con parametri, policy verificate, decisione umana, latenza e costo. Le stesse tracce servono per il debug, per l’audit e per scegliere il modello giusto per ogni passaggio in base a costo e qualità.
 
@@ -284,7 +284,7 @@ La demo parte dal problema di business e finisce sul collegamento con la ricerca
 | --- | --- | --- |
 | 0–1 | Il problema | Un evento con posti liberi: oggi richiede ore di lavoro manuale tra CRM, KPI e negozi |
 | 1–3 | L’architettura | Lo schema a strati e la mappa A&A → MCP: artifact, manuali, governance |
-| 3–7 | Demo dal vivo | Segnale, lista motivata, un VIC scartato per consenso, approvazione con un clic, invio e traccia |
+| 3–7 | Demo dal vivo | Segnale, lista motivata, un VIC scartato perché contattato di recente, approvazione con un clic, invio e traccia |
 | 7–9 | Prova di affidabilità | Report delle valutazioni, costo per richiesta, livelli di autonomia configurabili |
 | 9–10 | Il filo rosso | Dal 2009 a oggi: agenti che lavorano attraverso strumenti con manuali, dentro regole che non possono infrangere |
 
@@ -301,11 +301,11 @@ La demo parte dal problema di business e finisce sul collegamento con la ricerca
 
 **Decisioni aperte**
 
-- [ ] Nome definitivo del nuovo repo e se tenerlo pubblico fin dall’inizio
+- [ ] Visibilità del repo gen27\_aa (il nome è deciso): pubblico o privato, aperta per ora
 - [ ] Dove gira l’agente: in locale, come Databricks App o su un altro runtime
 - [ ] Accesso a Claude: API Anthropic diretta o tramite Databricks
-- [ ] Strumento di tracciamento: MLflow tracing o alternativa
-- [ ] Lingue della demo: italiano e inglese, o anche francese
+- [x] Strumento di tracciamento: MLflow tracing (deciso il 2026-12-20)
+- [x] Lingua della demo: solo inglese (deciso il 2026-12-20)
 
 ## Come usare questa guida
 
@@ -326,3 +326,7 @@ Questo documento è la fonte di verità del progetto, copiato nel repo come doc/
 | 2026-12-20 | Namespace Databricks gen27 separato da nov26: schema gen27\_aa\_\*, bundle gen27\_\*, app g27-\*, job gen27-\*, Genie “gen27 Retail KPI Assistant” | I due progetti convivono nello stesso workspace: il primo deploy di gen27\_people\_counter\_bundle ha creato 3 risorse senza toccarne nessuna di nov26 |
 | 2026-12-20 | I VIC sono rilevati dinamicamente dalla metric view client\_metrics (Client Segment VIC1 o VICSTAR), non da una lista | Un solo KPI governato decide chi è VIC; la definizione segue la spesa reale della simulazione e non va tenuta allineata a mano |
 | 2026-12-20 | Ogni giornata ha i suoi test (tests/test\_day\_N.py) di completezza e correttezza, obbligatori quando il piano la segna Fatto | Una giornata è chiusa solo se ciò che consegna è verificato, in modo ripetibile; il contratto di ogni giornata è scritto prima di costruirla |
+| 2026-12-20 | Tracciamento con MLflow tracing | Nativo nel workspace Databricks; i test del giorno 10 lo richiedono |
+| 2026-12-20 | Demo solo in inglese | Il panel Anthropic è internazionale |
+| 2026-12-20 | Consensi senza processo di aggiornamento: ogni cliente ha tracciamento e marketing a true; la regola di Governance sul consenso resta nel codice e nei test | Semplicità: nella demo gli scarti visibili sono per frequenza di contatto e budget |
+| 2026-12-20 | Inviti solo in inglese; l’invito nella lingua del paese del cliente resta uno sviluppo futuro | Semplicità e coerenza con la demo in inglese |

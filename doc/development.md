@@ -111,6 +111,20 @@ gen27_aa/
 │   ├── test_kpi_metrics.py         Tests of the metric views, their deploy job and doc/kpi_glossary.md
 │   ├── test_kpi_genie.py           Tests of the Genie agent bundle, its definition and doc/kpi_genie.md
 │   ├── test_namespace_isolation.py Tests that every Databricks name is in the gen27 namespace, never nov26's (decisions.md D14)
+│   ├── days.py                     The day gate: a day's evaluation tests run once doc/blueprint.md marks it Fatto; shared checks
+│   ├── test_day_0.py               Evaluation of day 0 (doc/blueprint.md): new repo and namespace
+│   ├── test_day_1.py               Evaluation of day 1 (doc/blueprint.md): synthetic data: consents, events, invitations; VICs from the metric view
+│   ├── test_day_2.py               Evaluation of day 2 (doc/blueprint.md): KPI artifact
+│   ├── test_day_3.py               Evaluation of day 3 (doc/blueprint.md): Client artifact, masked identity
+│   ├── test_day_4.py               Evaluation of day 4 (doc/blueprint.md): Events artifact and its signal
+│   ├── test_day_5.py               Evaluation of day 5 (doc/blueprint.md): Governance artifact and policies
+│   ├── test_day_6.py               Evaluation of day 6 (doc/blueprint.md): Outreach artifact: approval, idempotent send
+│   ├── test_day_7.py               Evaluation of day 7 (doc/blueprint.md): the five manuals
+│   ├── test_day_8.py               Evaluation of day 8 (doc/blueprint.md): clienteling agent
+│   ├── test_day_9.py               Evaluation of day 9 (doc/blueprint.md): approval app
+│   ├── test_day_10.py              Evaluation of day 10 (doc/blueprint.md): observability
+│   ├── test_day_11.py              Evaluation of day 11 (doc/blueprint.md): evaluations
+│   ├── test_day_12.py              Evaluation of day 12 (doc/blueprint.md): demo and story
 │   └── run_tests.py                Notebook that runs all tests in Databricks
 ├── pyproject.toml, uv.lock         Local Python environment (Databricks Connect), managed by `databricks environments setup-local`
 └── .gitignore

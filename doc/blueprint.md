@@ -1,4 +1,4 @@
-<!-- Guida del progetto gen27_aa, nel repo. Nasce dal Claude Doc "gen27_aa – Agents & Artifacts Blueprint" (https://claude.ai/artifact/RLzDJDnzFM3DK2mBb3vdbJ), esportato il 2026-12-20 e allineato al namespace del clone (sezione "Namespace Databricks"). Una decisione che cambia si aggiorna qui e nel Claude Doc. -->
+<!-- Guida del progetto gen27_aa: copia del Claude Doc "gen27_aa – Agents & Artifacts Blueprint" (https://claude.ai/artifact/RLzDJDnzFM3DK2mBb3vdbJ), esportata il 2026-12-20. Lo Stato del piano qui sotto attiva i test di ogni giornata (tests/days.py): aggiornalo qui e nel Claude Doc. -->
 
 # gen27\_aa – Agents & Artifacts Blueprint
 
@@ -98,7 +98,7 @@ Cinque artifact coprono il caso d’uso; solo Outreach scrive su un sistema este
 | Artifact | Tool (operazioni) | Risorse e segnali | Manuale (skill) | Rischio |
 | --- | --- | --- | --- | --- |
 | **KPI** | `get_kpi`, `compare_stores`, `explain_variance` | Vendite, affluenza, conversione per negozio; segnale su calo anomalo | Definizioni dei KPI, granularità, come leggere una variazione | Basso: sola lettura |
-| **Cliente** | `get_vic_profile`, `find_vic_candidates` | Segmento VIC, ultimo acquisto, consenso; segnale su VIC inattivo | Chi è VIC, quali attributi usare, dati personali sempre mascherati | Medio: dati personali |
+| **Cliente** | `get_vic_profile`, `find_vic_candidates` | Segmento VIC, ultimo acquisto, consenso; segnale su VIC inattivo | Chi è VIC: un cliente nel segmento più alto della metric view client\_metrics (Client Segment VIC1 o VICSTAR), rilevato a ogni richiesta, mai da una lista; quali attributi usare, dati personali sempre mascherati | Medio: dati personali |
 | **Eventi** | `list_events`, `get_event`, `check_capacity` | Posti liberi, data, negozio; segnale su adesioni sotto soglia | Tipi di evento, criteri di invito, capienza | Basso: sola lettura |
 | **Outreach** | `draft_invitation`, `request_approval`, `send_invitation` | Stato degli inviti, RSVP | Tono di voce del brand, lingue, cosa non promettere mai | Alto: agisce sul cliente |
 | **Governance** | `check_policy`, `log_decision`, `get_audit_trail` | Tracce, costi, decisioni, violazioni | Policy in chiaro: consenso, frequenza, budget, livelli di autonomia | Controllo: sempre attivo |
@@ -111,7 +111,7 @@ Un evento con posti liberi diventa, in pochi minuti, una lista di inviti motivat
 
 1. **Segnale.** L’artifact Eventi segnala che un evento in un flagship store è sotto la soglia di adesioni a pochi giorni dalla data (dati sintetici).
 2. **Comprensione.** L’agente di clienteling legge il manuale di Eventi e i dettagli dell’evento: brand, linea, negozio, capienza.
-3. **Analisi.** Interroga Cliente e KPI: VIC affini alla linea, presenti in città, non contattati di recente, negozi con calo di affluenza.
+3. **Analisi.** Interroga Cliente e KPI: i VIC sono rilevati in quel momento dalla metric view client\_metrics (segmento VIC1 o VICSTAR della simulazione corrente), poi filtrati per affinità alla linea, negozio preferito in città e contatti recenti; in più, i negozi con calo di affluenza.
 4. **Proposta.** Prepara una lista ordinata di candidati, ciascuno con una motivazione in una riga e una bozza di invito nella lingua del cliente.
 5. **Controllo.** Governance verifica consenso, limiti di frequenza e budget; scarta i non idonei e spiega perché.
 6. **Decisione.** Il sales associate o lo store manager approva, modifica o rifiuta dall’app di approvazione.
@@ -141,7 +141,7 @@ nov26\_stream <https://github.com/MPiunti/nov26_stream.git>  è la fondazione: u
 
 | Aspetto | nov26\_stream (oggi) | gen27\_aa (nuovo) |
 | --- | --- | --- |
-| Scenario | Gruppo retail con 200 negozi e 13 e-commerce nazionali, dati sintetici | Stesso scenario, più clienti VIC, consensi ed eventi speciali |
+| Scenario | Gruppo retail con 200 negozi e 13 e-commerce nazionali, dati sintetici | Stesso scenario, più consensi ed eventi speciali; i VIC sono il segmento più alto della metric view clienti, non una nuova tabella |
 | Sorgente | Simulatore, pensato per essere sostituito da Azure Event Hubs | Invariata |
 | Dati | Pipeline medallion in streaming, metric views, Lakebase, deploy come codice (bundle) | Invariati, più tabelle per inviti e audit |
 | Interfaccia | App BI e agente Genie (`agents/kpi_genie`) | App di approvazione; Genie opzionale |
@@ -154,11 +154,11 @@ nov26\_stream <https://github.com/MPiunti/nov26_stream.git>  è la fondazione: u
 
 Il nuovo progetto riparte da una copia di nov26\_stream: la fondazione dati resta, sopra si aggiungono artifact, agenti, governance e valutazioni.
 
-**Come partire dal repo esistente.** Il progetto vive nel repo [github.com/MPiunti/gen27_aa](https://github.com/MPiunti/gen27_aa), nato il 2026-12-20 come copia completa di [nov26\_stream](https://github.com/MPiunti/nov26_stream): stessa fondazione dati, stessi test (oggi 251), stesse regole per gli agenti. Lo sviluppo è condotto con **Claude Code in VS Code**, che legge `CLAUDE.md`, `agents.md` e questa guida.
+**Come partire dal repo esistente.** Il progetto vive nel repo [github.com/MPiunti/gen27\_aa](https://github.com/MPiunti/gen27_aa), nato il 2026-12-20 come copia completa di [nov26\_stream](https://github.com/MPiunti/nov26_stream): stessa fondazione dati, stessi test, stesse regole per gli agenti. Lo sviluppo è condotto con Claude Code in VS Code, che legge `CLAUDE.md`, `agents.md` e questa guida (copiata in `doc/blueprint.md`).
 
 ### Namespace Databricks: gen27\_aa non tocca mai nov26\_stream
 
-I due progetti girano nello stesso workspace (Free Edition, un solo catalogo `workspace`). Con i nomi copiati, un deploy di gen27\_aa avrebbe preso in carico i bundle di nov26 (stessa cartella di deploy), le sue due app (il nome di un'app è unico nel workspace), le sue tabelle, e il job Genie avrebbe aggiornato l'agente di nov26, che cerca per titolo. Per questo ogni nome visibile in Databricks è stato spostato nel namespace gen27 (decisione D14 in `doc/decisions.md`).
+I due progetti girano nello stesso workspace (Free Edition, un solo catalogo `workspace`): ogni nome visibile in Databricks è nel namespace gen27 (decisione D14 in `doc/decisions.md`), e `tests/test_namespace_isolation.py` fallisce se un nome di nov26 ricompare.
 
 | Oggetto | nov26\_stream | gen27\_aa |
 | --- | --- | --- |
@@ -176,24 +176,17 @@ I due progetti girano nello stesso workspace (Free Edition, un solo catalogo `wo
 | Job continuo | `retail-simulator` | `gen27-simulator` |
 | Job metric view | `retail-metric-views-<target>` | `gen27-metric-views-<target>` |
 | Job Genie | `deploy-kpi-genie-<target>` | `gen27-deploy-kpi-genie-<target>` |
-| Agente Genie | Retail KPI Assistant, in `…/genie` | gen27 Retail KPI Assistant, in `…/genie/gen27` |
-| Id agente nella dashboard | id dell'agente nov26 | `set-after-genie-deploy`, da sostituire dopo il primo deploy |
-| Git folder in Databricks | `…/retail_people_counter_bundle` | `…/gen27_people_counter_bundle` (nuova) |
+| Agente Genie | Retail KPI Assistant, in `…/genie` | gen27 Retail KPI Assistant, in `/genie/gen27` |
 
-**Cosa resta condiviso, di proposito.** Il catalogo `workspace` e il SQL warehouse *Serverless Starter Warehouse*: lo usano entrambi i progetti, quindi due simulazioni accese insieme si contendono la stessa capacità. Le chiavi interne dei bundle (per esempio `retail_people_counter_bronze`) non cambiano: valgono solo dentro il proprio bundle. L'etichetta `retail-sales-app` è un valore nei dati, non un nome Databricks.
+**Condiviso di proposito:** il catalogo `workspace` e il SQL warehouse Serverless Starter Warehouse, quindi due simulazioni accese insieme si dividono la stessa capacità. Le chiavi interne dei bundle (per esempio `retail_people_counter_bronze`) restano: valgono solo dentro il proprio bundle.
 
-**Regole per tutto ciò che verrà aggiunto** (artifact MCP, agenti, app di approvazione, tabelle VIC, inviti e audit):
+**Regole per ciò che verrà aggiunto:** tabelle e viste solo negli schema `gen27_aa_*`; bundle `gen27_<nome>_bundle`, job e pipeline `gen27-<nome>`, app `g27-<nome>-<utente>` (al massimo 30 caratteri); agenti Genie con titolo che inizia per “gen27”.
 
-- nuove tabelle e viste solo negli schema `gen27_aa_*`;
-- nuovi bundle `gen27_<nome>_bundle`, nuovi job e pipeline `gen27-<nome>`, nuove app `g27-<nome>-<utente>` (al massimo 30 caratteri);
-- nuovi agenti Genie con titolo che inizia per "gen27", in `…/genie/gen27`;
-- il test `tests/test_namespace_isolation.py` fallisce se un nome di nov26 ricompare o se un nome nuovo esce dal namespace: va esteso con ogni nuovo tipo di risorsa.
-
-**Primo deploy.** Gli schema `gen27_aa_*` partono vuoti: prima della pipeline si eseguono a mano, in ordine, gli script di setup in `src/sql/` (`doc/operations.md` §3). Dopo il primo `gen27-deploy-kpi-genie`, l'id del nuovo agente va scritto in `genie_space_id` del bundle dashboard.
+**Primo deploy:** gli schema `gen27_aa_*` partono vuoti, quindi prima della pipeline si eseguono in ordine gli script di setup in `src/sql/`; dopo il primo `gen27-deploy-kpi-genie`, l’id del nuovo agente va in `genie_space_id` del bundle dashboard.
 
 | Strato | Scelta | Note |
 | --- | --- | --- |
-| Dati | Pipeline medallion, metric views, Lakebase (esistenti) | Si aggiungono tabelle sintetiche: clienti VIC, consensi, eventi, inviti |
+| Dati | Pipeline medallion, metric views, Lakebase (esistenti) | Si aggiungono tabelle sintetiche: consensi, eventi, inviti. Nessuna tabella VIC: i VIC si leggono dalla metric view client\_metrics |
 | Artifact | Server MCP in Python (SDK MCP ufficiale) | Uno per dominio, ciascuno con la sua skill |
 | Agenti | Claude Agent SDK | Modello intercambiabile: gli agenti vedono solo server MCP |
 | Modello | Claude (API Anthropic o via Databricks) | Opzione OpenAI dietro la stessa interfaccia MCP |
@@ -208,7 +201,7 @@ gen27_aa/
   CLAUDE.md, agents.md        regole per gli agenti di sviluppo
   databricks.yml              bundle esistente, esteso
   src/                        pipeline esistenti
-  data/synthetic/             VIC, consensi, eventi
+  data/synthetic/             consensi, eventi (i VIC vengono dalla metric view)
   artifacts/
     kpi/  client/  events/  outreach/  governance/
       server.py  SKILL.md     ogni artifact: server MCP + manuale
@@ -216,17 +209,18 @@ gen27_aa/
   agents/clienteling/         agente costruito con il Claude Agent SDK
   apps/approval/              app di approvazione
   evals/                      casi con esito atteso e script
+  tests/test_day_0..12.py     valutazione di ogni giornata: completezza e correttezza
   doc/                        questo blueprint, architettura, demo
 ```
 
 ## Piano di costruzione giorno per giorno
 
-Tredici giornate di lavoro, ciascuna con un risultato verificabile; ogni giorno si chiude con una sessione Claude Code, revisione umana e commit.
+Tredici giornate di lavoro, ciascuna con un risultato verificabile; ogni giorno si chiude con una sessione Claude Code, i test della giornata verdi (sezione Valutazione per giornata), revisione umana e commit.
 
 | Giorno | Obiettivo | Attività principali | Fatto quando | Stato |
 | --- | --- | --- | --- | --- |
-| 0 | Nuovo repo | Copia di nov26\_stream in `gen27_aa`; namespace Databricks isolato (tabella qui sopra) con test che lo garantisce; `CLAUDE.md`, `agents.md` e questa guida in `doc/` aggiornati; primo push su `main` | Il bundle esistente si valida (`bundle validate --strict`) e si deploya dal nuovo repo, senza toccare nov26 | In corso: repo, namespace e test fatti (2026-12-20); validate e deploy su Databricks da fare |
-| 1 | Dati sintetici | Tabelle VIC, consensi, eventi, inviti; collegamento ai negozi esistenti | Query di controllo restituiscono VIC, eventi e consensi coerenti | Da fare |
+| 0 | Nuovo repo | Copia di nov26\_stream in `gen27_aa`; namespace Databricks isolato con test che lo garantisce; `CLAUDE.md`, `agents.md` e questa guida in `doc/`; primo push su `main` | Il bundle esistente si valida e si deploya dal nuovo repo | Fatto |
+| 1 | Dati sintetici | Tabelle consensi, eventi, inviti, collegate a dim\_client e dim\_store; nessuna tabella VIC: i VIC vengono dal segmento VIC1/VICSTAR della metric view client\_metrics | Una query su client\_metrics restituisce i VIC della simulazione corrente, con consensi ed eventi coerenti | Da fare |
 | 2 | Artifact KPI | Server MCP in sola lettura sul semantic layer, con la sua skill | Un client MCP legge KPI per negozio e confronta due negozi | Da fare |
 | 3 | Artifact Cliente | Profilo VIC mascherato, ricerca candidati, consenso | Nessun dato personale in chiaro nelle risposte dei tool | Da fare |
 | 4 | Artifact Eventi | Eventi, capienza, segnale di adesioni sotto soglia | Il segnale scatta sull’evento di prova | Da fare |
@@ -240,6 +234,30 @@ Tredici giornate di lavoro, ciascuna con un risultato verificabile; ogni giorno 
 | 12 | Demo e racconto | README “How this was built”, schema, copione, prove a tempo | Demo di 10 minuti ripetuta due volte senza intoppi | Da fare |
 
 Opzione modello: dopo il giorno 8, provare lo stesso agente con un modello OpenAI dietro gli stessi server MCP, per dimostrare la portabilità.
+
+## Valutazione per giornata
+
+Ogni giornata ha un file di test, `tests/test_day_N.py`, che verifica due cose: **completezza** (c’è tutto ciò che la giornata deve consegnare) e **correttezza** (ciò che c’è si comporta come specificato). I test di una giornata diventano obbligatori quando la colonna Stato del piano la segna **Fatto**: chiudere una giornata vuol dire segnarla Fatto in `doc/blueprint.md` e vedere i suoi test passare insieme a tutti gli altri. Prima restano saltati, con il motivo. Una giornata non può essere Fatto se non lo è la precedente.
+
+I test girano sul PC, senza Databricks (decisione D11); ciò che richiede il workspace è nella colonna Verifica in Databricks, eseguita a mano e scritta anche in `LIVE_CHECKS` del file di test. Gli artifact separano il collegamento MCP (`server.py`) dalla logica (`rules.py`, solo libreria standard), così le regole si provano senza MCP né Databricks.
+
+| Giorno | Test | Completezza | Correttezza | Verifica in Databricks (a mano) |
+| --- | --- | --- | --- | --- |
+| 0 | `test_day_0.py` | Entry point, guida, D14, i 4 bundle; ogni giornata del piano ha il suo file di test | Bundle e schema nel namespace gen27; ogni nome gen27 della tabella namespace è nel codice; stati del piano validi e in ordine; regole per gli agenti in `CLAUDE.md` | `bundle validate --strict` sui 4 bundle; deploy con 0 changed, 0 deleted su nov26 |
+| 1 | `test_day_1.py` | Tabelle `client_consent`, `special_event`, `invitation` in `gen27_aa_warehouse`, con chiavi, caricate con MERGE; script di validazione sui VIC | Nessuna tabella o lista VIC: i VIC sono `Client Segment` VIC1 o VICSTAR di `client_metrics`, via `MEASURE()`; chiavi verso `dim_client`, `dim_store`, `special_event`; solo dati sintetici | La validazione trova almeno un VIC nella simulazione corrente; ogni VIC ha un consenso; almeno un evento sotto soglia |
+| 2 | `test_day_2.py` | `artifacts/kpi/`: `server.py` con `get_kpi`, `compare_stores`, `explain_variance`; `rules.py`; `SKILL.md` | Sola lettura; KPI solo da `store_metrics` via `MEASURE()`; SQL con parametri; variazione senza errori su zero | Un client MCP legge i KPI di un negozio uguali alla metric view |
+| 3 | `test_day_3.py` | `artifacts/client/` con `get_vic_profile`, `find_vic_candidates` | VIC = VIC1 o VICSTAR letti ogni volta; `client_id` sempre mascherato, stabile per cliente; solo clienti con consenso | Nessuna risposta contiene un `client_id` in chiaro |
+| 4 | `test_day_4.py` | `artifacts/events/` con `list_events`, `get_event`, `check_capacity`; `policies/events.yml` | Soglia e orizzonte del segnale sono policy; il segnale scatta solo sotto soglia, entro l’orizzonte, prima dell’evento | Il segnale scatta sull’evento di prova, non su uno pieno |
+| 5 | `test_day_5.py` | `artifacts/governance/` con `check_policy`, `log_decision`, `get_audit_trail`; policy consenso, frequenza, budget, autonomia | Senza consenso o contattato di recente: scartato, con tutti i motivi; candidato valido ammesso; invito VIC = livello 2 di autonomia | Lo scarto per consenso è nell’audit, con chi ha proposto e quale policy |
+| 6 | `test_day_6.py` | `artifacts/outreach/` con `draft_invitation`, `request_approval`, `send_invitation` | Si invia solo ciò che è APPROVED; secondo invio rifiutato (chiave idempotente); invio simulato, nessuna libreria di posta | Invio senza approvazione bloccato e registrato |
+| 7 | `test_day_7.py` | Cinque `SKILL.md` con name, description e le sezioni When to use, Rules, Limits, Examples | Manuale e server nominano gli stessi tool; il prompt dell’agente non nomina tool | Con i soli manuali l’agente sceglie il tool giusto nei casi di eval |
+| 8 | `test_day_8.py` | `agents/clienteling/`: `agent.py`, prompt in un file, `output_schema.json`, collegato ai cinque artifact | L’agente vede solo server MCP; il modello è un’impostazione; output JSON con candidati motivati e confidenza | Dal segnale alla lista motivata, end-to-end; opzionale lo stesso con OpenAI |
+| 9 | `test_day_9.py` | Bundle `apps/approval/` con approva, modifica, rifiuta | Nel namespace (`gen27_approval_bundle`, `g27-approval-<utente>`); permessi minimi; invio solo tramite le regole di Outreach | Il flusso completo funziona con un clic umano; un rifiuto non parte mai |
+| 10 | `test_day_10.py` | `agents/clienteling/observability.py` con tracce MLflow e i campi segnale, tool, policy, decisione, latenza, costo | Il costo segue i token; i prezzi sono impostazioni, non codice | Ogni esecuzione ha traccia e costo consultabili |
+| 11 | `test_day_11.py` | `evals/run_evals.py` e 20–30 casi in `evals/cases/` sulle otto famiglie | Ogni caso ha id unico, famiglia, input ed esito atteso | Report con tasso di successo e casi falliti spiegati |
+| 12 | `test_day_12.py` | Sezione “How this was built” nel readme, `doc/demo.md` con le risposte alle domande attese | Cinque momenti consecutivi da 0 a 10 minuti | Demo di 10 minuti ripetuta due volte senza intoppi |
+
+I nomi di file, tabelle e funzioni in questa tabella sono il contratto della giornata: cambiarli è possibile, aggiornando insieme il test e questa sezione.
 
 ## Valutazioni e osservabilità
 
@@ -283,8 +301,7 @@ La demo parte dal problema di business e finisce sul collegamento con la ricerca
 
 **Decisioni aperte**
 
-- [x] Nome del nuovo repo: `gen27_aa` (deciso il 2026-12-20)
-- [ ] Tenere il repo pubblico fin dall’inizio
+- [ ] Nome definitivo del nuovo repo e se tenerlo pubblico fin dall’inizio
 - [ ] Dove gira l’agente: in locale, come Databricks App o su un altro runtime
 - [ ] Accesso a Claude: API Anthropic diretta o tramite Databricks
 - [ ] Strumento di tracciamento: MLflow tracing o alternativa
@@ -292,11 +309,12 @@ La demo parte dal problema di business e finisce sul collegamento con la ricerca
 
 ## Come usare questa guida
 
-Questa guida è il riferimento del progetto: ogni sessione parte da qui e la aggiorna quando una decisione cambia.
+Questo documento è la fonte di verità del progetto, copiato nel repo come doc/blueprint.md: ogni sessione parte da qui e lo aggiorna quando una decisione cambia.
 
-1. **In VS Code con Claude Code:** apri il repo `gen27_aa`. `CLAUDE.md` rimanda a questa guida; un messaggio di avvio come *“Leggi doc/blueprint.md e lavoriamo al giorno N del piano. A fine giornata aggiorna lo stato.”* basta.
-2. **In una chat del progetto pitch\_dbx:** incolla il link al Claude Doc e collega il repo GitHub `gen27_aa`.
-3. **A fine giornata:** stato aggiornato nella tabella del piano, decisioni aperte chiuse o aggiunte, una riga nel registro qui sotto, test verdi (`python -m unittest discover -s tests`). Gli agenti non fanno commit né push: rivede e committa l’owner.
+1. **In VS Code con Claude Code:** apri il repo `gen27_aa`; `CLAUDE.md` rimanda a questa guida. Messaggio di avvio: *“Leggi doc/blueprint.md e lavoriamo al giorno N del piano.”*
+2. **In una chat del progetto pitch\_dbx:** incolla il link a questo documento e collega il repo GitHub `gen27_aa`.
+3. **Per chiudere una giornata:** segna Fatto nella tabella del piano, qui e in `doc/blueprint.md`; esegui `python -m unittest discover -s tests`: i test della giornata (`tests/test_day_N.py`) ora sono obbligatori e devono passare; esegui a mano le verifiche in Databricks della sezione Valutazione per giornata.
+4. **A fine giornata:** decisioni aperte chiuse o aggiunte, una riga nel registro qui sotto. Gli agenti non fanno commit né push senza il via libera dell’owner.
 
 **Registro delle decisioni**
 
@@ -305,5 +323,6 @@ Questa guida è il riferimento del progetto: ogni sessione parte da qui e la agg
 | 2026-12-20 | Claude al centro, Databricks come fondazione dati | Un panel Anthropic valuta soluzioni in cui Claude è il motore |
 | 2026-12-20 | Artifact = server MCP con skill come manuale | Riprende il modello A&A e rende il modello intercambiabile |
 | 2026-12-20 | Caso guida: invito VIC a un evento speciale | Unisce dati, agente, governance e azione con approvazione |
-| 2026-12-20 | Namespace Databricks gen27 separato da nov26 (schema `gen27_aa_*`, bundle `gen27_*`, app `g27-*`, job `gen27-*`, Genie “gen27 Retail KPI Assistant”) | I due progetti convivono nello stesso workspace senza che un deploy dell’uno tocchi l’altro (D14) |
-| 2026-12-20 | Sviluppo condotto con Claude Code in VS Code | Le regole di `CLAUDE.md` e `agents.md` guidano ogni sessione |
+| 2026-12-20 | Namespace Databricks gen27 separato da nov26: schema gen27\_aa\_\*, bundle gen27\_\*, app g27-\*, job gen27-\*, Genie “gen27 Retail KPI Assistant” | I due progetti convivono nello stesso workspace: il primo deploy di gen27\_people\_counter\_bundle ha creato 3 risorse senza toccarne nessuna di nov26 |
+| 2026-12-20 | I VIC sono rilevati dinamicamente dalla metric view client\_metrics (Client Segment VIC1 o VICSTAR), non da una lista | Un solo KPI governato decide chi è VIC; la definizione segue la spesa reale della simulazione e non va tenuta allineata a mano |
+| 2026-12-20 | Ogni giornata ha i suoi test (tests/test\_day\_N.py) di completezza e correttezza, obbligatori quando il piano la segna Fatto | Una giornata è chiusa solo se ciò che consegna è verificato, in modo ripetibile; il contratto di ogni giornata è scritto prima di costruirla |

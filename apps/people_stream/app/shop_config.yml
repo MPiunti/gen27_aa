@@ -1,7 +1,7 @@
 # Store and simulation parameters of the people-stream app. See doc/people_stream.md, "Configuration".
 # Read once when the app starts: after a change, redeploy the app bundle (or restart the app).
-# Format: nested "key: value" lines, two-space indents, whole numbers (store_ids and
-# high_share_countries: a comma-separated list of ids), # comments.
+# Format: nested "key: value" lines, two-space indents, whole numbers (store_ids,
+# high_share_countries and run_days.options: a comma-separated list), # comments.
 
 stores:
   opening_hour: 10          # stores open at 10:00 local time
@@ -70,5 +70,8 @@ purchase_prob:              # percent chance that a person leaving a store buys 
 
 simulation:
   real_seconds_per_sim_day: 240   # 24 simulated hours take 240 real seconds (1 hour = 10 s)
-  max_run_sim_hours: 48           # a run ends by itself after 48 simulated hours
   tick_seconds: 5                 # real seconds between batches (5 s = 30 simulated minutes)
+
+run_days:                   # simulated days in a run: dropdown on the Simulator tab, read at START
+  default: 3                # 3 days = 72 simulated hours = 720 real seconds (12 minutes)
+  options: 3, 5, 10         # the dropdown's choices: 12, 20 or 40 real minutes

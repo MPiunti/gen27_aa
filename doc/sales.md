@@ -10,7 +10,7 @@ The people flow it builds on is in [`people_stream.md`](people_stream.md); store
 |---|---|
 | **What it does** | A second simulator on the people stream's timeline: for each `EXIT` event, it decides who of the people leaving bought something, and inserts one sales transaction per purchase into `workspace.gen27_aa_streaming.simulated_sales_source` |
 | **E-commerce** | The 13 e-commerce stores (channel `ECOM`) have no people stream: their online sales are generated per batch, on top of the stores' sales, sized as a share of each country's sales value; see §12 |
-| **Where it runs** | Inside the people-stream app (`apps/people_stream/app/sales.py`), in the same batches as the people events: START, STOP and the 48-hour limit apply to both |
+| **Where it runs** | Inside the people-stream app (`apps/people_stream/app/sales.py`), in the same batches as the people events: START, STOP and the run length chosen in the app (3, 5 or 10 simulated days) apply to both |
 | **Loaded by** | The pipeline (`src/pipelines/03_sales.py`): bronze, silver and quarantine sales tables, with the foreign keys of §2; see §10. The sales dashboard reads silver ([`sales_dashboard.md`](sales_dashboard.md)) |
 
 ```
@@ -125,15 +125,15 @@ Envelope columns:
 
 With N_AVG_PEOPLE 3000 and the default probabilities, about 600,000 people leave per simulated day, so:
 
-| | Per simulated day (240 s) | Per run (48 h, 480 s) |
+| | Per simulated day (240 s) | Per default run (3 days, 720 s) |
 |---|---|---|
-| Store transactions (`RETAIL`, `FLAGSHIP`) | ≈ 110,000, with ≈ 119,000 items (1.08 per transaction) | ≈ 220,000 |
-| Store amount | ≈ 120 million EUR (≈ 1,097 EUR per transaction, ≈ 1,012 EUR per item, §11.3) | ≈ 240 million EUR |
-| E-commerce transactions (`ECOM`, §12) | ≈ 16,800, with ≈ 18,100 items | ≈ 33,600 |
-| E-commerce amount | ≈ 16.5 million EUR (≈ 984 EUR per transaction, ≈ 910 EUR per item: 10% below the stores) | ≈ 33 million EUR |
-| **All channels** | ≈ 126,000 transactions, ≈ 137,000 items, ≈ 137 million EUR, of which e-commerce ≈ 12% | ≈ 253,000 transactions, ≈ 273 million EUR |
+| Store transactions (`RETAIL`, `FLAGSHIP`) | ≈ 110,000, with ≈ 119,000 items (1.08 per transaction) | ≈ 330,000 |
+| Store amount | ≈ 120 million EUR (≈ 1,097 EUR per transaction, ≈ 1,012 EUR per item, §11.3) | ≈ 360 million EUR |
+| E-commerce transactions (`ECOM`, §12) | ≈ 16,800, with ≈ 18,100 items | ≈ 50,400 |
+| E-commerce amount | ≈ 16.5 million EUR (≈ 984 EUR per transaction, ≈ 910 EUR per item: 10% below the stores) | ≈ 49.5 million EUR |
+| **All channels** | ≈ 126,000 transactions, ≈ 137,000 items, ≈ 137 million EUR, of which e-commerce ≈ 12% | ≈ 378,000 transactions, ≈ 411 million EUR |
 
-Measured over two simulated days with the shipped parameters. Lines (items) follow the exits, so they peak when a region's stores close at 20:00: a batch can then hold up to about 9,000 lines (measured peak 8,722 before baskets), still one statement. Batches are generated every 5 seconds whatever the warehouse is doing; if writing falls behind, batches wait in the writer's queue (`people_stream.md` §7).
+Per-day figures measured over two simulated days with the shipped parameters; a run scales with its length, so 5 and 10 days give 5 and 10 times the daily column. Lines (items) follow the exits, so they peak when a region's stores close at 20:00: a batch can then hold up to about 9,000 lines (measured peak 8,722 before baskets), still one statement. Batches are generated every 5 seconds whatever the warehouse is doing; if writing falls behind, batches wait in the writer's queue (`people_stream.md` §7).
 
 ## 8. On screen
 

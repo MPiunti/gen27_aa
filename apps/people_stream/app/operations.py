@@ -25,7 +25,8 @@ SWITCH_ON = (
     ("3", f"Compute → Apps → {DASHBOARD_APP}", "Start",
      "The BI engine; it can start at the same time as step 2"),
     ("4", "This app, above the tabs", "Check the cockpit switches, then press START",
-     "Begins a new simulation: 8 minutes (48 simulated hours), or until STOP"),
+     "Begins a new simulation: as many simulated days as the Simulator tab's Simulation length "
+     "(3, 5 or 10 days = 12, 20 or 40 minutes), or until STOP"),
     ("5", "The sales dashboard app", "Nothing to do",
      "It switches to the new simulation within seconds; its footer shows the simulation id"),
 )

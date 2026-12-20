@@ -106,23 +106,58 @@ class RunLengthTests(unittest.TestCase):
         return sim.Simulation(lambda: _stores(), lambda: {}, written.extend, tick_seconds=0.001,
                               clock=_FastClock(7), now=lambda: self.START)
 
-    def test_limit_is_48_simulated_hours_or_480_seconds(self):
-        self.assertEqual(sim.MAX_RUN_SIM_HOURS, 48)
-        self.assertEqual(sim.MAX_RUN_REAL_SECONDS, 480)
+    def test_run_length_options_are_3_5_or_10_days(self):
+        self.assertEqual(sim.RUN_DAYS_OPTIONS, (3, 5, 10))
+        self.assertEqual(sim.RUN_DAYS_DEFAULT, 3)
+        self.assertEqual([sim.run_sim_hours(d) for d in sim.RUN_DAYS_OPTIONS], [72, 120, 240])
+        self.assertEqual([sim.run_real_seconds(d) for d in sim.RUN_DAYS_OPTIONS], [720, 1200, 2400])
 
-    def test_run_finishes_by_itself_at_48_hours(self):
+    def test_run_days_accepts_only_the_options(self):
+        self.assertEqual([sim.clamp_run_days(v) for v in (3, 5, 10, "5", 4, 0, None, "ten")],
+                         [3, 5, 10, 5, 3, 3, 3, 3])
+
+    def _finished_run(self, days=None):
         written = []
         s = self._simulation(written)
+        if days is not None:
+            s.set_run_days(days)
         s.start()
-        s._thread.join(timeout=10)
+        s._thread.join(timeout=60)
+        return s, s.snapshot(), written
+
+    def test_run_finishes_by_itself_after_the_chosen_days(self):
+        for days in (None, 5, 10):  # None: the default, 3 days
+            with self.subTest(days=days):
+                s, snap, written = self._finished_run(days)
+                hours = 24 * (days or 3)
+                self.assertEqual(snap["state"], "FINISHED")
+                self.assertEqual((snap["run_days"], snap["run_hours"]), (days or 3, hours))
+                end = self.START + timedelta(hours=hours)
+                self.assertTrue(snap["sim_utc"].startswith(str(end)[:19]), snap["sim_utc"])
+                self.assertTrue(snap["end_utc"].startswith(str(end)[:19]), snap["end_utc"])
+                self.assertEqual(snap["remaining_seconds"], 0)
+                self.assertTrue(written)
+                self.assertLessEqual(max(r["source_timestamp"] for r in written), end)
+                self.assertFalse(s.running)
+                self.assertEqual(sim.chart_hours(snap), hours)
+
+    def test_a_running_run_keeps_its_length(self):
+        """The choice is read at START: changing it during the run only sets the next run's length."""
+        written = []
+        s = sim.Simulation(lambda: _stores(), lambda: {}, written.extend, tick_seconds=0.05,
+                           now=lambda: self.START)
+        s.start()
+        time.sleep(0.2)
+        s.set_run_days(10)
         snap = s.snapshot()
-        self.assertEqual(snap["state"], "FINISHED")
-        end = self.START + timedelta(hours=48)
-        self.assertTrue(snap["sim_utc"].startswith(str(end)[:19]), snap["sim_utc"])
-        self.assertEqual(snap["remaining_seconds"], 0)
-        self.assertTrue(written)
-        self.assertLessEqual(max(r["source_timestamp"] for r in written), end)
-        self.assertFalse(s.running)
+        s.stop()
+        self.assertEqual((snap["run_days"], snap["run_hours"], snap["next_run_days"]), (3, 72, 10))
+        self.assertEqual(sim.chart_hours(snap), 72, "the charts span the running run, not the next one")
+
+    def test_charts_span_the_next_run_before_start(self):
+        s = self._simulation([])
+        s.set_run_days(5)
+        self.assertEqual(sim.chart_hours(s.snapshot()), 120)
 
     def test_start_again_begins_from_scratch(self):
         written = []
@@ -147,8 +182,8 @@ class RunLengthTests(unittest.TestCase):
         history = snap["history"]
         zero = {r: 0 for r in sim.REGIONS}
         self.assertEqual(history[0], {"sim_utc": str(self.START), "entries": zero, "exits": zero})
-        self.assertTrue(history[-1]["sim_utc"].startswith(str(self.START + timedelta(hours=48))[:19]))
-        self.assertLessEqual(len(history), 97)
+        self.assertTrue(history[-1]["sim_utc"].startswith(str(self.START + timedelta(hours=72))[:19]))  # 3 days
+        self.assertLessEqual(len(history), 145)  # START + one point per 30 simulated minutes
         for kind, event_type in (("entries", "ENTRY"), ("exits", "EXIT")):
             for region in sim.REGIONS:
                 values = [p[kind][region] for p in history]
@@ -211,8 +246,9 @@ class RunLengthTests(unittest.TestCase):
         for kind in ("entries", "exits"):
             for region in sim.REGIONS:
                 self.assertEqual(sum(daily[d][region][kind] for d in daily), snap[kind][region])
-        # 48 hours from 21:00 UTC touch 3 store-local dates in every region
-        self.assertEqual(sorted(daily), ["2026-11-13", "2026-11-14", "2026-11-15", "2026-11-16"][:len(daily)])
+        # 72 hours (the default 3 days) from 21:00 UTC touch 4 store-local dates in every region
+        self.assertEqual(sorted(daily),
+                         ["2026-11-13", "2026-11-14", "2026-11-15", "2026-11-16", "2026-11-17"][:len(daily)])
 
     def test_ticks_keep_their_schedule_when_writing_is_slow(self):
         """Batches (and chart points) come every tick even if each write takes 4 ticks; nothing is lost."""
@@ -366,6 +402,24 @@ class StreamTests(unittest.TestCase):
         others = sum(v for k, v in entries.items() if k != "IT-MI-001") / (len(milan) - 1)
         self.assertAlmostEqual(entries["IT-MI-001"] / others, 1.45, delta=0.05)
 
+    def test_app_has_the_simulation_length_dropdown(self):
+        """A dropdown of 3, 5 or 10 days at the top of the Simulator tab, locked while a simulation is active."""
+        app = read_text(*APP, "app", "app.py")
+        tab = app.split("def simulator_tab(", 1)[1].split("\ndef ", 1)[0]
+        self.assertLess(tab.index("run_length_card("), tab.index("stay_card("), "first card of the Simulator tab")
+        self.assertIn('run_length_card(snapshot["next_run_days"], snapshot["state"] in ACTIVE_STATES)', tab)
+        card = app.split("def run_length_card(", 1)[1].split("\ndef ", 1)[0]
+        self.assertIn("dcc.Dropdown(id=\"run-days\"", card)
+        self.assertIn("for d in sim.RUN_DAYS_OPTIONS", card)  # options from shop_config.yml, not hard-coded
+        self.assertIn("clearable=False", card)
+        self.assertIn('Output("run-days", "value")', app)  # Reset to defaults
+        self.assertIn("sim.RUN_DAYS_DEFAULT]", app)
+        self.assertIn('Output("run-days", "disabled")', app)  # locked while active
+        self.assertIn("return (state, stats, *regions, active, not active, active,", app)
+        self.assertIn("simulation.set_run_days(value)", app)
+        self.assertNotIn("MAX_RUN", app)
+        self.assertEqual(app.count("sim.chart_hours("), 3, "both charts, on load and on refresh, span the run's length")
+
     def test_app_has_the_average_stay_slider(self):
         app = read_text(*APP, "app", "app.py")
         self.assertIn('id="avg-stay", min=sim.AVG_STAY_MIN, max=sim.AVG_STAY_MAX, step=sim.AVG_STAY_STEP', app)
@@ -508,8 +562,10 @@ class ShopConfigTests(unittest.TestCase):
         self.assertEqual((cfg.opening_hour, cfg.closing_hour), (10, 20))
         self.assertEqual(cfg.n_avg_default, {"EUROPE": 3000, "AMERICAS": 3000, "ASIA": 3000})
         self.assertEqual((cfg.n_avg_min, cfg.n_avg_max, cfg.n_avg_step), (2000, 6000, 100))
-        self.assertEqual((cfg.real_seconds_per_sim_day, cfg.max_run_sim_hours, cfg.tick_seconds), (240, 48, 5))
-        self.assertEqual((cfg.time_scale, cfg.max_run_real_seconds, cfg.tick_sim_minutes), (360, 480, 30))
+        self.assertEqual((cfg.real_seconds_per_sim_day, cfg.tick_seconds), (240, 5))
+        self.assertEqual((cfg.run_days_default, cfg.run_days_options), (3, (3, 5, 10)))
+        self.assertEqual((cfg.time_scale, cfg.run_real_seconds(3), cfg.max_run_real_seconds, cfg.tick_sim_minutes),
+                         (360, 720, 2400, 30))
 
     def test_simulator_takes_every_parameter_from_the_config(self):
         cfg = sim.CONFIG
@@ -517,11 +573,12 @@ class ShopConfigTests(unittest.TestCase):
         self.assertEqual(sim.N_AVG_DEFAULTS, cfg.n_avg_default)
         self.assertEqual((sim.N_AVG_MIN, sim.N_AVG_MAX, sim.N_AVG_STEP),
                          (cfg.n_avg_min, cfg.n_avg_max, cfg.n_avg_step))
-        self.assertEqual((sim.REAL_SECONDS_PER_SIM_DAY, sim.MAX_RUN_SIM_HOURS, sim.DEFAULT_TICK_SECONDS),
-                         (cfg.real_seconds_per_sim_day, cfg.max_run_sim_hours, cfg.tick_seconds))
+        self.assertEqual((sim.REAL_SECONDS_PER_SIM_DAY, sim.DEFAULT_TICK_SECONDS),
+                         (cfg.real_seconds_per_sim_day, cfg.tick_seconds))
+        self.assertEqual((sim.RUN_DAYS_DEFAULT, sim.RUN_DAYS_OPTIONS), (cfg.run_days_default, cfg.run_days_options))
         code = re.sub(r'"""[\s\S]*?"""|#[^\n]*', "",
                       read_text(*APP, "app", "simulator.py") + read_text(*APP, "app", "app.py"))
-        for literal in ("240", "480", "3000", "2000", "6000", "= 10", "= 20", "= 48"):
+        for literal in ("240", "480", "720", "3000", "2000", "6000", "= 10", "= 20", "= 48", "= 3,", "[3, 5, 10]"):
             self.assertNotIn(literal, code, f"{literal} is hard-coded; take it from shop_config.yml")
 
     def test_app_shows_the_parameters(self):
@@ -534,7 +591,7 @@ class ShopConfigTests(unittest.TestCase):
             "Europe 3,000 / Americas 3,000 / Asia 3,000", "2,000 - 6,000, step 100",
             "All regions: SHOES 5%, BAGS 2%, READY_TO_WEAR 6%, ACCESSORIES 3%, TRAVEL 2%, SUNGLASSES 2%",
             "0% - 100%, step 1",
-            "240 s = 24 h", "48 h = 480 s", "5 s = 30 min"])
+            "240 s = 24 h", "5 s = 30 min", "3 days (options 3, 5, 10)"])
         self.assertIn("parameters_card()", read_text(*APP, "app", "app.py"))
         self.assertNotIn("SIM_TICK_SECONDS", read_text(*APP, "app", "app.yaml"))
 
@@ -542,7 +599,7 @@ class ShopConfigTests(unittest.TestCase):
         cfg = self._load(read_text(*APP, "app", "shop_config.yml")
                          .replace("opening_hour: 10", "opening_hour: 9")
                          .replace("real_seconds_per_sim_day: 240", "real_seconds_per_sim_day: 480"))
-        self.assertEqual((cfg.opening_hour, cfg.time_scale, cfg.max_run_real_seconds), (9, 180, 960))
+        self.assertEqual((cfg.opening_hour, cfg.time_scale, cfg.run_real_seconds(3)), (9, 180, 1440))
 
     def test_bad_files_are_rejected(self):
         good = read_text(*APP, "app", "shop_config.yml")
@@ -551,7 +608,12 @@ class ShopConfigTests(unittest.TestCase):
                          (good.replace("    ASIA: 3000", "    ASIA: 9000"), "default out of range"),
                          (good.replace("  tick_seconds: 5", "  tick_seconds: 0"), "zero tick"),
                          (good.replace("  step: 100", "  step: 100\n  extra: 1"), "unknown key"),
-                         (good.replace("  max_run_sim_hours: 48", ""), "missing key"),
+                         (good.replace("  default: 3                # 3 days", "  extra: 3  #"), "missing key"),
+                         (good.replace("  default: 3                #", "  default: 4                #"),
+                          "default not an option"),
+                         (good.replace("options: 3, 5, 10", "options: 5, 3, 10"), "options not ascending"),
+                         (good.replace("options: 3, 5, 10", "options: 3, 0, 10"), "zero days"),
+                         (good.replace("options: 3, 5, 10", "options: 3, FIVE, 10"), "not whole numbers"),
                          (good.replace("opening_hour: 10", "opening_hour: ten"), "not a number"),
                          (good.replace("opening_hour: 10", "opening_hour: 10.5"), "not whole")):
             with self.assertRaises(ValueError, msg=why):
@@ -748,7 +810,8 @@ class PeopleStreamDocTests(unittest.TestCase):
                      "Range 2000–6000, step 100, default 3000", "**5 s = 30 simulated minutes**",
                      "**10:00 and 20:00 local time**", "`people-counter-app`",
                      "`0` EUROPE, `1` AMERICAS, `2` ASIA",
-                     "At most 48 simulated hours = 480 real seconds"):
+                     "3, 5 or 10 days = 720, 1,200 or 2,400 real seconds", "**Simulation length**",
+                     "`run_days.options` | `3, 5, 10`"):
             self.assertIn(text, doc)
 
     def test_doc_describes_the_headline_panel(self):

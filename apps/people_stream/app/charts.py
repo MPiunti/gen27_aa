@@ -1,7 +1,7 @@
 """Counters charts: cumulative ENTRY and EXIT lines over simulated time, and people per calendar date.
 
 See doc/people_stream.md §3. Both charts share one form: x = simulated UTC time over the run's
-max_run_sim_hours, y = running sum of people_count, one line per region with a fixed color.
+length (run_days x 24 hours), y = running sum of people_count, one line per region with a fixed color.
 """
 from datetime import datetime, timedelta
 

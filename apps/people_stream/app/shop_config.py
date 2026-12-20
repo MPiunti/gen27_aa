@@ -22,7 +22,8 @@ _SCHEMA = {
     "n_avg_people": {"default": {r: int for r in REGIONS}, "min": int, "max": int, "step": int},
     "purchase_prob": {"default": {r: {c: int for c in CATEGORIES} for r in REGIONS},
                       "min": int, "max": int, "step": int},
-    "simulation": {"real_seconds_per_sim_day": int, "max_run_sim_hours": int, "tick_seconds": int},
+    "simulation": {"real_seconds_per_sim_day": int, "tick_seconds": int},
+    "run_days": {"default": int, "options": list},
 }
 
 
@@ -54,8 +55,9 @@ class ShopConfig:
     prob_max: int
     prob_step: int
     real_seconds_per_sim_day: int
-    max_run_sim_hours: int
     tick_seconds: int
+    run_days_default: int        # simulated days in a run, start value of the Simulator tab's dropdown
+    run_days_options: tuple      # the dropdown's choices, ascending
 
     def ecom_share(self, country_code):
         """ECOM percent of the country's total sales value."""
@@ -70,9 +72,14 @@ class ShopConfig:
     def real_seconds_per_sim_hour(self):
         return self.real_seconds_per_sim_day / 24
 
+    def run_real_seconds(self, days):
+        """Real seconds a run of this many simulated days takes."""
+        return days * self.real_seconds_per_sim_day
+
     @property
     def max_run_real_seconds(self):
-        return self.max_run_sim_hours * 3600 / self.time_scale
+        """The longest run on offer, in real seconds."""
+        return self.run_real_seconds(max(self.run_days_options))
 
     @property
     def tick_sim_minutes(self):
@@ -130,7 +137,9 @@ def load(path=CONFIG_PATH):
     _check_shape(data, _SCHEMA)
     s, n, p, sim = data["stores"], data["n_avg_people"], data["purchase_prob"], data["simulation"]
     a, c, f, e = data["avg_stay_minutes"], data["clients"], data["flagships"], data["ecommerce"]
-    k = data["cockpit"]
+    k, d = data["cockpit"], data["run_days"]
+    if not all(re.fullmatch(r"\d+", v) for v in d["options"]):
+        raise ValueError("shop_config.yml.run_days.options must be a comma-separated list of whole numbers")
     if any(v not in (0, 1) for v in k.values()):
         raise ValueError("shop_config.yml: cockpit: sales and ecommerce must be 1 (on) or 0 (off)")
     cfg = ShopConfig(
@@ -144,8 +153,8 @@ def load(path=CONFIG_PATH):
         n_avg_default=dict(n["default"]), n_avg_min=n["min"], n_avg_max=n["max"], n_avg_step=n["step"],
         purchase_prob_default={r: dict(p["default"][r]) for r in REGIONS},
         prob_min=p["min"], prob_max=p["max"], prob_step=p["step"],
-        real_seconds_per_sim_day=sim["real_seconds_per_sim_day"], max_run_sim_hours=sim["max_run_sim_hours"],
-        tick_seconds=sim["tick_seconds"],
+        real_seconds_per_sim_day=sim["real_seconds_per_sim_day"], tick_seconds=sim["tick_seconds"],
+        run_days_default=d["default"], run_days_options=tuple(int(v) for v in d["options"]),
     )
     problems = []
     if not 0 <= cfg.opening_hour < cfg.closing_hour <= 24:
@@ -192,10 +201,15 @@ def load(path=CONFIG_PATH):
                 if not cfg.prob_min <= value <= cfg.prob_max or (value - cfg.prob_min) % cfg.prob_step:
                     problems.append(f"purchase_prob.default.{region}.{category}: {value} must be in "
                                     "min..max, on the step grid")
-    if cfg.real_seconds_per_sim_day <= 0 or cfg.max_run_sim_hours <= 0:
-        problems.append("simulation: real_seconds_per_sim_day and max_run_sim_hours must be > 0")
-    elif not 0 < cfg.tick_seconds <= cfg.max_run_real_seconds:
-        problems.append("simulation: tick_seconds must be > 0 and no longer than a run")
+    if not cfg.run_days_options or cfg.run_days_options[0] <= 0 or list(cfg.run_days_options) != sorted(
+            set(cfg.run_days_options)):
+        problems.append("run_days: options must be whole numbers > 0, ascending, each once")
+    elif cfg.run_days_default not in cfg.run_days_options:
+        problems.append("run_days: default must be one of the options")
+    if cfg.real_seconds_per_sim_day <= 0:
+        problems.append("simulation: real_seconds_per_sim_day must be > 0")
+    elif cfg.run_days_options and not 0 < cfg.tick_seconds <= cfg.run_real_seconds(min(cfg.run_days_options)):
+        problems.append("simulation: tick_seconds must be > 0 and no longer than the shortest run")
     if problems:
         raise ValueError("shop_config.yml: " + "; ".join(problems))
     return cfg
@@ -248,8 +262,9 @@ def describe(cfg):
          "Probability slider range"),
         ("simulation.real_seconds_per_sim_day", f"{cfg.real_seconds_per_sim_day} s = 24 h",
          f"Day length: 1 simulated hour = {_num(cfg.real_seconds_per_sim_hour)} s"),
-        ("simulation.max_run_sim_hours", f"{cfg.max_run_sim_hours} h = {_num(cfg.max_run_real_seconds)} s",
-         "Longest run; then the generator stops (FINISHED)"),
         ("simulation.tick_seconds", f"{cfg.tick_seconds} s = {_num(cfg.tick_sim_minutes)} min",
          "Time between batches written to the source table"),
+        ("run_days.default / options", f"{cfg.run_days_default} days (options "
+         f"{', '.join(str(d) for d in cfg.run_days_options)})",
+         "Simulated days in a run, chosen on the Simulator tab before START; then the generator stops (FINISHED)"),
     ]

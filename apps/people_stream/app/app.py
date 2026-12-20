@@ -1,6 +1,7 @@
 """People-stream simulator app: START/STOP the simulated people flow and the sales it generates.
 
-Sliders set N_AVG_PEOPLE per region (vertical) and PURCHASE_PROB per region and category (horizontal).
+Sliders set N_AVG_PEOPLE per region (vertical) and PURCHASE_PROB per region and category (horizontal);
+a dropdown sets the run length in simulated days (read at START).
 See doc/people_stream.md and doc/sales.md. One simulation runs per app process, shared by every viewer.
 """
 import os
@@ -115,11 +116,31 @@ def stay_card(avg_stay):
     ], className="mb-3 shadow-sm")
 
 
+def _minutes_label(seconds):
+    return f"{seconds / 60:g} minutes"
+
+
+def run_length_card(run_days, disabled):
+    """Dropdown of the run length in simulated days; read at START, locked while a simulation runs."""
+    options = [{"label": f"{d} days ({_minutes_label(sim.run_real_seconds(d))})", "value": d}
+               for d in sim.RUN_DAYS_OPTIONS]
+    return dbc.Card([
+        dbc.CardHeader("Simulation length"),
+        dbc.CardBody(dbc.Row([
+            dbc.Col(dcc.Dropdown(id="run-days", options=options, value=run_days, clearable=False,
+                                 searchable=False, disabled=disabled), md=4),
+            dbc.Col(html.Div("Simulated days in the next run. Applies at START and stays fixed for that run; "
+                             "locked while a simulation runs.", className="small text-muted"), md=8),
+        ], className="align-items-center")),
+    ], className="mb-3 shadow-sm")
+
+
 def simulator_tab(n_avg):
     """Controls only: sliders, parameters and stream status. The charts are on the Counters tab."""
     snapshot = simulation.snapshot()
     probs = snapshot["purchase_prob"]
     return [
+        run_length_card(snapshot["next_run_days"], snapshot["state"] in ACTIVE_STATES),
         stay_card(snapshot["avg_stay"]),
         dbc.Card([
             dbc.CardHeader("Average visitors per store per day (vertical) and purchase probability "
@@ -181,9 +202,9 @@ def counters_tab():
                                    figure=charts.daily_bars(snapshot, "exits"))),
         ], className="mb-3 shadow-sm"),
         chart_card("Cumulative people out per region (sum of EXIT people_count), simulated UTC time",
-                   "exits-chart", charts.cumulative_exits(snapshot, sim.MAX_RUN_SIM_HOURS)),
+                   "exits-chart", charts.cumulative_exits(snapshot, sim.chart_hours(snapshot))),
         chart_card("Cumulative people in per region (sum of ENTRY people_count), simulated UTC time",
-                   "entries-chart", charts.cumulative_entries(snapshot, sim.MAX_RUN_SIM_HOURS)),
+                   "entries-chart", charts.cumulative_entries(snapshot, sim.chart_hours(snapshot))),
         html.P(f"Everyone still inside a store leaves in a final EXIT at its {CFG.closing_hour:02d}:00 closing, "
                "so each store's day ends with as many people out as in. Stores still open when the run "
                "ends keep their people inside.", className="small text-muted"),
@@ -250,8 +271,9 @@ def serve_layout():
                f"at most {CFG.max_stay_minutes} minutes ({CFG.max_stay_minutes / 60:g} h), on average the stay "
                f"slider's value. {CFG.local_share}% of buyers are local clients, {100 - CFG.local_share}% visitors; "
                f"the flagships {', '.join(CFG.flagship_ids)} get {CFG.flagship_traffic_pct}% traffic and "
-               f"{CFG.flagship_local_share}% local buyers. Each run lasts at most "
-               f"{CFG.max_run_sim_hours} simulated hours ({CFG.max_run_real_seconds:g} seconds); "
+               f"{CFG.flagship_local_share}% local buyers. Each run lasts the simulated days chosen on the Simulator "
+               "tab (" + ", ".join(f"{d} days = {_minutes_label(sim.run_real_seconds(d))}"
+                                  for d in sim.RUN_DAYS_OPTIONS) + "); "
                "START always begins a new simulation, with a new simulation id, and first empties both source "
                "tables (people events and sales); the running pipeline and the sales dashboard follow the new "
                "simulation by themselves.",
@@ -274,6 +296,7 @@ def serve_layout():
         dcc.Store(id="sink-sliders"),
         dcc.Store(id="sink-probs"),
         dcc.Store(id="sink-stay"),
+        dcc.Store(id="sink-run-days"),
         dcc.Store(id="browser-title"),
         dcc.Store(id="chart-version"),
         signature(),
@@ -306,10 +329,19 @@ def start_stop(_start, _stop):
               Output({"type": "n-avg", "region": sim.REGIONS[2]}, "value"),
               Output({"type": "prob", "region": ALL, "category": ALL}, "value"),
               Output("avg-stay", "value"),
+              Output("run-days", "value"),
               Input("reset", "n_clicks"), prevent_initial_call=True)
 def reset(_):
     probs = [sim.PURCHASE_PROB_DEFAULTS[o["id"]["region"]][o["id"]["category"]] for o in ctx.outputs_list[3]]
-    return [sim.N_AVG_DEFAULTS[r] for r in sim.REGIONS] + [probs, sim.AVG_STAY_DEFAULT]
+    return [sim.N_AVG_DEFAULTS[r] for r in sim.REGIONS] + [probs, sim.AVG_STAY_DEFAULT, sim.RUN_DAYS_DEFAULT]
+
+
+@app.callback(Output("sink-run-days", "data"), Input("run-days", "value"))
+def set_run_days(value):
+    """Length of the next run; the simulation ignores it until the next START."""
+    if value is not None:
+        simulation.set_run_days(value)
+    return simulation.snapshot()["next_run_days"]
 
 
 @app.callback(Output("sink-stay", "data"), Input("avg-stay", "value"))
@@ -348,7 +380,8 @@ def refresh_chart(_, version):
     current = f"{s['run_id']}:{len(s['history'])}"
     if current == version:  # redraw only when a new batch arrived
         return no_update, no_update, no_update, no_update, no_update, no_update
-    return (charts.cumulative_entries(s, sim.MAX_RUN_SIM_HOURS), charts.cumulative_exits(s, sim.MAX_RUN_SIM_HOURS),
+    hours = sim.chart_hours(s)
+    return (charts.cumulative_entries(s, hours), charts.cumulative_exits(s, hours),
             exit_stats(s), sales_stats(s), stay_stats(s), current)
 
 
@@ -429,6 +462,7 @@ def _fmt_time(iso):
               Output({"type": "region-stats", "region": sim.REGIONS[2]}, "children"),
               Output("start", "disabled"),
               Output("stop", "disabled"),
+              Output("run-days", "disabled"),
               Output("headline-simulation-id", "children"), Output("headline-started", "children"),
               Output("headline-simulated", "children"),
               Output("hand-hour", "style"), Output("hand-minute", "style"), Output("sim-clock", "className"),
@@ -446,6 +480,8 @@ def refresh(_):
         dbc.Col([html.Div("Simulated time", className="small text-muted"), html.Div(_fmt_time(s["sim_utc"]))]),
         dbc.Col([html.Div("Started at", className="small text-muted"), html.Div(_fmt_time(s["start_utc"]))]),
         dbc.Col([html.Div("Ends at", className="small text-muted"), html.Div(_fmt_time(s["end_utc"]))]),
+        dbc.Col([html.Div("Length", className="small text-muted"),
+                 html.Div("-" if s["run_days"] is None else f"{s['run_days']} days")]),
         dbc.Col([html.Div("Seconds left", className="small text-muted"),
                  html.Div("-" if s["remaining_seconds"] is None else f"{s['remaining_seconds']:.0f}")]),
         dbc.Col([html.Div("Rows written", className="small text-muted"), html.Div(f"{s['rows_written']:,}")]),
@@ -459,7 +495,7 @@ def refresh(_):
                          html.Div(f"{s['entries'][r]:,} visitors so far")]) for r in sim.REGIONS]
     active = s["state"] in ACTIVE_STATES
     h = sim.headline(s)
-    return (state, stats, *regions, active, not active,
+    return (state, stats, *regions, active, not active, active,
             h["simulation_id"], h["started"], h["simulated"],
             hand_style(h["hour_angle"]), hand_style(h["minute_angle"]), sim.clock_class(h),
             sim.browser_title(s, APP_TITLE))

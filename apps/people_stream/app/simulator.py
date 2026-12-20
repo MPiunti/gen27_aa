@@ -11,7 +11,8 @@ with the shipped values:
 - Flagship stores get flagships.traffic_pct (145%) of their region's N_AVG_PEOPLE.
 - Each tick (5 real seconds = 30 simulated minutes) emits, per open store, at most one ENTRY
   and one EXIT event whose people_count totals the people who came in and went out in that window.
-- A run lasts at most 48 simulated hours (480 real seconds), then the generator stops (FINISHED).
+- A run lasts the simulated days chosen on the Simulator tab (run_days: 3, 5 or 10 days = 12, 20 or 40 real
+  minutes), then the generator stops (FINISHED). The choice is read at START and fixed for that run.
   STOP ends it earlier; START always begins a new run from the current time.
 """
 import json
@@ -30,8 +31,8 @@ import shop_config
 CONFIG = shop_config.load()
 REAL_SECONDS_PER_SIM_DAY = CONFIG.real_seconds_per_sim_day
 TIME_SCALE = CONFIG.time_scale  # simulated seconds per real second
-MAX_RUN_SIM_HOURS = CONFIG.max_run_sim_hours  # a run ends by itself after this many simulated hours...
-MAX_RUN_REAL_SECONDS = CONFIG.max_run_real_seconds  # ...that many real seconds
+RUN_DAYS_DEFAULT = CONFIG.run_days_default  # a run ends by itself after this many simulated days...
+RUN_DAYS_OPTIONS = CONFIG.run_days_options  # ...one of these, chosen on the Simulator tab before START
 OPEN_HOUR, CLOSE_HOUR = CONFIG.opening_hour, CONFIG.closing_hour
 OPEN_MINUTES = (CLOSE_HOUR - OPEN_HOUR) * 60
 MAX_STAY_MINUTES = CONFIG.max_stay_minutes
@@ -202,6 +203,30 @@ def clock_class(h):
     if not h["has_time"]:
         return "sim-clock idle"
     return "sim-clock moving" if h["animate"] else "sim-clock"
+
+
+def clamp_run_days(value):
+    """One of the dropdown's options; anything else falls back to the default."""
+    try:
+        days = int(value)
+    except (TypeError, ValueError):
+        return RUN_DAYS_DEFAULT
+    return days if days in RUN_DAYS_OPTIONS else RUN_DAYS_DEFAULT
+
+
+def run_sim_hours(days):
+    """Simulated hours in a run of this many days."""
+    return days * 24
+
+
+def run_real_seconds(days):
+    """Real seconds a run of this many simulated days takes."""
+    return CONFIG.run_real_seconds(days)
+
+
+def chart_hours(snapshot):
+    """The charts' time span: the current or last run's length, else the length chosen for the next START."""
+    return snapshot.get("run_hours") or run_sim_hours(snapshot["next_run_days"])
 
 
 def clamp_prob(value):
@@ -427,6 +452,7 @@ class Simulation:
         self.n_avg = dict(N_AVG_DEFAULTS)
         self.purchase_prob = {r: dict(PURCHASE_PROB_DEFAULTS[r]) for r in REGIONS}
         self.avg_stay = AVG_STAY_DEFAULT
+        self.run_days = RUN_DAYS_DEFAULT  # length of the next run; read at START
         # Cockpit: whether sales are produced at all and, with them, the e-commerce sales. Read at every batch.
         self.sales_enabled = CONFIG.cockpit_sales
         self.ecommerce_enabled = CONFIG.cockpit_ecommerce
@@ -435,6 +461,8 @@ class Simulation:
     def _reset_status(self):
         self.status = {"state": "STOPPED", "start_utc": None, "sim_utc": None, "end_utc": None,
                        "run_id": None, "remaining_seconds": None,
+                       # Length of the current (or last) run, fixed at START from run_days.
+                       "run_days": None, "run_hours": None,
                        "rows_written": 0, "batches": 0, "entries": {r: 0 for r in REGIONS},
                        "exits": {r: 0 for r in REGIONS},
                        # People per store-local calendar date: {date: {region: {"entries": n, "exits": n}}}.
@@ -461,6 +489,11 @@ class Simulation:
     def set_avg_stay(self, value):
         with self._lock:
             self.avg_stay = clamp_avg_stay(value)
+
+    def set_run_days(self, value):
+        """Length of the next run, in simulated days; a run already going keeps its own length."""
+        with self._lock:
+            self.run_days = clamp_run_days(value)
 
     def set_n_avg(self, region, value):
         with self._lock:
@@ -515,13 +548,17 @@ class Simulation:
                                               ecom_stores=ecom_stores, store_traffic=store_traffic(stores),
                                               ecom_share=CONFIG.ecom_share, ecom_price_pct=CONFIG.ecom_price_pct,
                                               store_zones={s.store_id: s.timezone_id for s in all_stores})
+            with self._lock:
+                run_days = self.run_days  # fixed for this run
+            run_hours, run_seconds = run_sim_hours(run_days), run_real_seconds(run_days)
             start_real, start_utc = self._clock(), self._now()
-            end_utc = start_utc + timedelta(hours=MAX_RUN_SIM_HOURS)
+            end_utc = start_utc + timedelta(hours=run_hours)
             with self._lock:
                 if self.status["state"] == "STARTING":
                     self.status["state"] = "RUNNING"
                 self.status.update(start_utc=start_utc, sim_utc=start_utc, end_utc=end_utc,
-                                   run_id=generator.run_id, remaining_seconds=MAX_RUN_REAL_SECONDS)
+                                   run_id=generator.run_id, remaining_seconds=run_seconds,
+                                   run_days=run_days, run_hours=run_hours)
                 for s in stores:
                     self.status["stores"][s.macro_region] += 1
                 self.status["history"].append({"sim_utc": start_utc, "entries": {r: 0 for r in REGIONS},
@@ -532,11 +569,11 @@ class Simulation:
             sim_from, finished, tick = start_utc, False, 0
             while not finished:
                 tick += 1  # ticks are due at start + k * tick_seconds, however long writing takes
-                due = min(tick * self.tick_seconds, MAX_RUN_REAL_SECONDS)
+                due = min(tick * self.tick_seconds, run_seconds)
                 if self._stop.wait(max(0.0, due - (self._clock() - start_real))):
                     break
                 elapsed = self._clock() - start_real
-                finished = elapsed >= MAX_RUN_REAL_SECONDS
+                finished = elapsed >= run_seconds
                 sim_to = min(sim_time(start_utc, elapsed), end_utc)
                 with self._lock:
                     n_avg = dict(self.n_avg)
@@ -578,7 +615,7 @@ class Simulation:
                         region_sales["amount"] = round(region_sales["amount"] + tx["amount"], 2)
                         region_sales["by_category"][tx["category"]] += 1
                         region_sales["local"] += first_line and tx["client_id"][3:5] == tx["store_id"][:2]
-                    st["remaining_seconds"] = max(0.0, MAX_RUN_REAL_SECONDS - elapsed)
+                    st["remaining_seconds"] = max(0.0, run_seconds - elapsed)
                     st["history"].append({"sim_utc": sim_to, "entries": dict(st["entries"]),
                                          "exits": dict(st["exits"])})
                 sim_from = sim_to
@@ -625,6 +662,7 @@ class Simulation:
     def snapshot(self):
         with self._lock:
             return json.loads(json.dumps({**self.status, "n_avg": dict(self.n_avg), "avg_stay": self.avg_stay,
+                                          "next_run_days": self.run_days,
                                           "sales_enabled": self.sales_enabled,
                                           "ecommerce_enabled": self.ecommerce_enabled,
                                           "purchase_prob": self.purchase_prob}, default=str))

@@ -50,10 +50,11 @@ Every store and simulation parameter is in `apps/people_stream/app/shop_config.y
 | `purchase_prob.default.<REGION>.<CATEGORY>` | SHOES 5, BAGS 2, READY_TO_WEAR 6, ACCESSORIES 3, TRAVEL 2, SUNGLASSES 2 (every region) | PURCHASE_PROB, percent: chance that a person leaving buys one item of the category; horizontal slider start values. See `sales.md` §3 |
 | `purchase_prob.min`, `.max`, `.step` | 0, 100, 1 | Probability slider range |
 | `simulation.real_seconds_per_sim_day` | 240 | Day length: 24 simulated hours in 240 real seconds, so 1 hour = 10 s |
-| `simulation.max_run_sim_hours` | 48 | Longest run (= 480 real seconds with a 240 s day) |
 | `simulation.tick_seconds` | 5 | Real seconds between batches (= 30 simulated minutes with a 240 s day) |
+| `run_days.default` | 3 | Simulated days in a run: start value of the **Simulation length** dropdown and **Reset to defaults** (3 days = 72 simulated hours = 720 real seconds) |
+| `run_days.options` | `3, 5, 10` | The dropdown's choices: 12, 20 or 40 real minutes with a 240 s day |
 
-**Format:** nested `key: value` lines with two-space indents, whole numbers (or, for `store_ids` and `high_share_countries`, a comma-separated list of ids), `#` comments. The app refuses to start, with the reason in its log, if the file has an unknown or missing key, a value that isn't a whole number, closing before opening, a default outside the slider range or off its step grid, or a batch longer than a run.
+**Format:** nested `key: value` lines with two-space indents, whole numbers (or, for `store_ids`, `high_share_countries` and `run_days.options`, a comma-separated list), `#` comments. The app refuses to start, with the reason in its log, if the file has an unknown or missing key, a value that isn't a whole number, closing before opening, a default outside the slider range or off its step grid, or a batch longer than a run.
 
 The rest of this page quotes the shipped values. `dataset.md` §4 and §5 describe the same assumptions for the data as a whole.
 
@@ -63,13 +64,14 @@ The screen has a header, always visible, and two tabs: **Simulator** (controls) 
 
 | Control | Behaviour |
 |---|---|
-| **START** | Starts a new run from scratch: first **empties both source tables** (`simulated_event_source` and `simulated_sales_source`, see §7), then reads the stores and sets the simulated clock to the current time. The run lasts at most 48 simulated hours (480 s). Disabled while running |
+| **START** | Starts a new run from scratch: first **empties both source tables** (`simulated_event_source` and `simulated_sales_source`, see §7), then reads the stores and sets the simulated clock to the current time. The run lasts the days chosen in **Simulation length** (default 3 days = 12 minutes). Disabled while running |
 | **STOP** | Ends the run: the generator stops at once (state `STOPPING`); batches already generated are still written (state `WRITING`), then the state becomes `STOPPED`. The screen never waits for the writes. Disabled while stopped |
 | **Cockpit** | Under START/STOP, always visible. **Sales transactions** (default on): each person leaving a store buys with PURCHASE_PROB, and everything one buyer buys is one transaction (`sales.md` §4); off, no sales at all, while the people stream goes on. **E-commerce sales** (default on): the e-commerce stores' online orders on top of the stores' sales (`sales.md` §12); it can be on only while sales are on, so it's greyed while sales are off. Both apply from the next batch, also while running, and are shared by every viewer. Start values: `cockpit.*` in `shop_config.yml` (§2) |
 | **Three vertical sliders (equalizer)** | `N_AVG_PEOPLE_EUROPE`, `N_AVG_PEOPLE_AMERICA`, `N_AVG_PEOPLE_ASIA`: average visitors per store per simulated day. Range 2000–6000, step 100, default 3000 (from `shop_config.yml`). A change applies from the next batch, also while running |
-| **Average stay slider** | At the top of the Simulator tab: the average stay inside a store, 5–85 minutes, step 5, default 45. Next to it, the window stays are drawn from and the **measured** average stay per region (estimated from the people who left). A change applies to people entering from the next batch |
+| **Simulation length** | At the top of the Simulator tab: a dropdown of the run length in simulated days, **3 days (12 minutes)**, **5 days (20 minutes)** or **10 days (40 minutes)**, from `run_days` in `shop_config.yml`; default 3. It is read at START and stays fixed for that run, so it is locked while a simulation is active (`STARTING`, `RUNNING`, `STOPPING`, `WRITING`); a choice made between runs applies to the next START |
+| **Average stay slider** | Under the simulation length: the average stay inside a store, 5–85 minutes, step 5, default 45. Next to it, the window stays are drawn from and the **measured** average stay per region (estimated from the people who left). A change applies to people entering from the next batch |
 | **PURCHASE_PROB sliders** | Under each region's vertical slider, six horizontal sliders, one per merchandise category, 0–100%. See `sales.md` §3 |
-| **Reset to defaults** | Puts all sliders back to `n_avg_people.default`, `purchase_prob.default` and `avg_stay_minutes.default` |
+| **Reset to defaults** | Puts all sliders back to `n_avg_people.default`, `purchase_prob.default` and `avg_stay_minutes.default`, and the simulation length to `run_days.default` |
 | **Parameters** | The values read from `shop_config.yml`, with what each means |
 | **Headline panel** | Under the title, always visible, kept current by the screen's 1-second refresh (so it changes with every batch, every 5 seconds). Three blocks: **Simulated time**, an analog clock showing the simulated GMT time, with the timestamp below, e.g. `14 Nov 2026 20:42:29 GMT`; **Simulation id**, e.g. `20261114T201229280` (§6); **Started at**, the START time in GMT. Before the first START the clock is greyed, with both hands up, and the values show `—`; after a run ends they keep its last values |
 | **Analog clock** | Hour and minute hands on a 12-hour dial; morning or afternoon is read from the timestamp below. The hands only turn forwards, also past 12, and glide to the new time between the batches of a running simulation. They jump, without animation, on the first batch of a simulation and when the page is opened |
@@ -79,9 +81,9 @@ The screen has a header, always visible, and two tabs: **Simulator** (controls) 
 | **Sales transactions by region and category** (Counters tab) | Per region, for the physical stores: items per category, transactions (baskets), items per transaction, amount in EUR, conversion (transactions per person out), share of local clients. Then the e-commerce stores: transactions, amount, and their share of the region's sales value. See `sales.md` §8 and §12 |
 | **In, out and still inside** (Counters tab) | Per region: people in (sum of `ENTRY`), people out (sum of `EXIT`), their difference (the people still inside open stores), and the measured average stay |
 | **People per calendar date** (Counters tab) | Bar chart: for each calendar date, one bar per region (grouped side by side) with the sum of `people_count` on that date. The date is the store's local date (from `event_timestamp`), the same day the in/out balance uses. A switch picks **People out (EXIT)** (default) or **People in (ENTRY)**. Each bar is that date's total, not a running total. The first and last dates of a run are partial, because the run starts and ends mid-day |
-| **Cumulative people-in chart** (Counters tab) | One line per region, the running sum of `people_count` of the region's `ENTRY` events since START (y), against simulated UTC time (x). The x axis always spans the run's 48 simulated hours from START, so the lines grow left to right; one point per batch (at most 97). Colors are fixed per region (Europe blue, Americas orange, Asia aqua), with a legend, a label at each line's end, and a shared hover tooltip. The chart keeps the last run until the next START |
-| **Cumulative people-out chart** (Counters tab) | The same chart for `EXIT` events: the running sum of `people_count` of the region's `EXIT` events since START (y) against simulated UTC time (x), over the run's 48 hours, same colors, legend, end labels and hover. Exits follow entries during the day and catch up at each store's 20:00 closing, so the lines climb in steps when a region closes |
-| **Status** | State (`STARTING`, `RUNNING`, `STOPPING` after STOP, `WRITING` while queued batches are still being written, `STOPPED` by STOP, `FINISHED` after 48 simulated hours, `FAILED` with the error), simulated UTC time, start and end time, seconds left, rows written, batches waiting to be written, batches generated, simulation id; per region: stores open now and visitors so far |
+| **Cumulative people-in chart** (Counters tab) | One line per region, the running sum of `people_count` of the region's `ENTRY` events since START (y), against simulated UTC time (x). The x axis always spans the run's length from START (3, 5 or 10 simulated days), so the lines grow left to right; one point per batch (at most 145, 241 or 481). Colors are fixed per region (Europe blue, Americas orange, Asia aqua), with a legend, a label at each line's end, and a shared hover tooltip. The chart keeps the last run until the next START |
+| **Cumulative people-out chart** (Counters tab) | The same chart for `EXIT` events: the running sum of `people_count` of the region's `EXIT` events since START (y) against simulated UTC time (x), over the run's length, same colors, legend, end labels and hover. Exits follow entries during the day and catch up at each store's 20:00 closing, so the lines climb in steps when a region closes |
+| **Status** | State (`STARTING`, `RUNNING`, `STOPPING` after STOP, `WRITING` while queued batches are still being written, `STOPPED` by STOP, `FINISHED` at the end of the chosen simulated days, `FAILED` with the error), simulated UTC time, start and end time, the run's length in days, seconds left, rows written, batches waiting to be written, batches generated, simulation id; per region: stores open now and visitors so far |
 
 There is one simulation per app, shared by everyone who opens it: a second viewer sees the same run and the same slider values.
 
@@ -93,8 +95,8 @@ There is one simulation per app, shared by everyone who opens it: a second viewe
 | Start | On **START**, simulated time = the current real UTC time |
 | Store clock | Each store sees the simulated UTC time in its own `timezone_id`, with daylight-saving time |
 | Batch (tick) | Every `simulation.tick_seconds` real seconds (shipped: **5 s = 30 simulated minutes**), the simulator emits the events of the simulated time since the previous batch |
-| Run length | **At most 48 simulated hours = 480 real seconds.** The last batch ends exactly at start + 48 h; then the generator quits and the state becomes `FINISHED`. The app itself keeps running, ready for the next START |
-| Restart | START always begins a new simulation from scratch, from the current real time, with a new simulation id (§6) and a new 480-second limit, on empty source tables; the previous simulation's simulated time, store occupancy and events are not kept |
+| Run length | **The simulated days chosen in Simulation length: 3, 5 or 10 days = 720, 1,200 or 2,400 real seconds** (12, 20 or 40 minutes; default 3 days). The last batch ends exactly at start + days × 24 h; then the generator quits and the state becomes `FINISHED`. The app itself keeps running, ready for the next START |
+| Restart | START always begins a new simulation from scratch, from the current real time, with a new simulation id (§6) and the length then chosen in Simulation length, on empty source tables; the previous simulation's simulated time, store occupancy and events are not kept |
 
 **Fixed schedule:** batches are generated at START + 5 s, + 10 s, + 15 s, … (every `simulation.tick_seconds`), whatever the warehouse is doing, and the status and the Counters charts update with each batch: one new chart point per tick. Writing runs in the background (§7), so a slow write never delays the next tick or the charts. Each batch covers the simulated time since the previous one, so simulated time never drifts.
 
@@ -155,7 +157,7 @@ With all three sliders at 3000 (measured with the generator over two simulated d
 | Visitors, ASIA (40 stores) | ≈ 120,000 | ≈ 500 |
 | Rows inserted | ≈ 8,000 | ≈ 33 (≈ 166 per 5 s batch, at most ≈ 420) |
 
-Visitors scale linearly with the sliders; rows depend only on how many stores are open. A full run (48 simulated hours, 480 s) inserts ≈ 16,000 rows and ≈ 1.2 million visitors.
+Visitors scale linearly with the sliders; rows depend only on how many stores are open. A full run inserts ≈ 8,000 rows and ≈ 600,000 visitors per simulated day: ≈ 24,000 rows and ≈ 1.8 million visitors in 3 days, ≈ 40,000 and ≈ 3 million in 5, ≈ 80,000 and ≈ 6 million in 10.
 
 A run can end while some stores are open: their last `ENTRY` events have no matching closing `EXIT`, so `ENTRY` and `EXIT` totals balance per store and day only for days that reached closing time within the run.
 
@@ -183,7 +185,7 @@ How to switch the whole solution on and off by hand in the Databricks UI: the tw
 | 1 | Jobs & Pipelines → [dev michele_piunti] gen27-simulator | Resume | First, because the pipeline needs about a minute to start: it's ready when the first events arrive |
 | 2 | Compute → Apps → g27-stream-michele-piunti | Start, and wait for Running | This app: the simulation engine |
 | 3 | Compute → Apps → g27-bi-michele-piunti | Start | The BI engine; it can start at the same time as step 2 |
-| 4 | This app, above the tabs | Check the cockpit switches, then press START | Begins a new simulation: 8 minutes (48 simulated hours), or until STOP |
+| 4 | This app, above the tabs | Check the cockpit switches, then press START | Begins a new simulation: as many simulated days as the Simulator tab's Simulation length (3, 5 or 10 days = 12, 20 or 40 minutes), or until STOP |
 | 5 | The sales dashboard app | Nothing to do | It switches to the new simulation within seconds; its footer shows the simulation id |
 
 **Switch off:**
